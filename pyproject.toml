@@ -71,7 +71,7 @@ strict = true
 files = ["src"]
 
 [[tool.mypy.overrides]]
-module = ["lightgbm.*", "MetaTrader5"]
+module = ["lightgbm.*", "MetaTrader5", "anthropic.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
