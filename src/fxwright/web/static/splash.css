@@ -1,0 +1,92 @@
+/* The loading screen. Shared by index.html, before the code arrives, and by LoadingScreen.tsx. */
+.splash {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 1.75rem;
+  background: #f6f8fc;
+  color: #131a26;
+  font:
+    600 1.125rem/1.2 'Geist Variable',
+    system-ui,
+    sans-serif;
+}
+
+.dark .splash {
+  background: #080d14;
+  color: #e8edf5;
+}
+
+.splash-candles {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 5rem;
+}
+
+.splash-candles i {
+  position: relative;
+  width: 0.625rem;
+  height: 2.25rem;
+  border-radius: 0.1875rem;
+  background: #2ecf95;
+  animation: splash-candle 1.4s ease-in-out infinite alternate;
+}
+
+.splash-candles i::before {
+  position: absolute;
+  inset: -0.6rem auto;
+  left: calc(50% - 1px);
+  width: 2px;
+  border-radius: 1px;
+  background: inherit;
+  content: '';
+}
+
+.splash-candles i:nth-child(3n) {
+  background: #ff6b7a;
+  animation-direction: alternate-reverse;
+}
+
+.splash-candles i:nth-child(2) {
+  animation-delay: -0.3s;
+}
+.splash-candles i:nth-child(3) {
+  animation-delay: -0.6s;
+}
+.splash-candles i:nth-child(4) {
+  animation-delay: -0.9s;
+}
+.splash-candles i:nth-child(5) {
+  animation-delay: -1.1s;
+}
+.splash-candles i:nth-child(6) {
+  animation-delay: -0.45s;
+}
+.splash-candles i:nth-child(7) {
+  animation-delay: -0.15s;
+}
+
+.splash small {
+  min-height: 1.25rem;
+  font-weight: 400;
+  font-size: 0.8125rem;
+  opacity: 0.7;
+}
+
+@keyframes splash-candle {
+  from {
+    transform: translateY(0.75rem) scaleY(0.55);
+  }
+  to {
+    transform: translateY(-0.75rem) scaleY(1.25);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .splash-candles i {
+    animation: none;
+  }
+}

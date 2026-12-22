@@ -1,0 +1,117 @@
+# The AI in FXWright
+
+FXWright has one mind. A language model takes every decision, and everything else in the program is
+its evidence, its hands or its brakes.
+
+| Part | What it is | Its job |
+|---|---|---|
+| **Mind** | A language model from any provider below | weighs the evidence and decides: buy, sell, wait or close |
+| **Own model** | Gradient boosting, trained on your broker's prices | evidence: the chance that a buy or a sell wins |
+| **Strategies** | Tested rules | evidence: what each one proposes, and how it did on unseen prices |
+| **World** | Calendar, headlines, VIX | evidence |
+| **Experience** | Its own record and lessons | evidence |
+| **Jev** (optional) | A decision model that answers in under a second | checks a trade before it opens, and can shrink or cancel it |
+| **Risk rules** | Plain code | set the size, and have the last word |
+
+## One decision
+
+1. A bar closes. If a limit is reached, nothing happens.
+2. The program gathers the evidence and asks the mind. Trading continues meanwhile.
+3. The mind names a direction, a stop, a target and how much of the usual risk to use, with its
+   reason. A later answer than half a bar is dropped.
+4. Code checks it: stop on the right side, spread below 15% of the stop, news and VIX filters, Jev.
+5. The risk rules set the size, and ask every limit again in the same moment as the order is sent.
+6. The result comes back as a lesson.
+
+The same AI talks with you beside every page, works on its *mission*, and can use the whole
+interface: prices, 39 indicators, news and articles, tests, alerts and the chart on your screen. Its
+trades from a conversation take the same path as the ones at a bar, so nothing can add up to more
+than your settings allow. While the program is switched off, it does not trade or wake up.
+
+Without an AI, or when you choose *Fixed rules decide*, the strategies trade by themselves as
+described in [brain.md](brain.md). No answer means no new trade; open positions keep their stop loss.
+
+## How far it may go
+
+| Permission | Demo | Real money |
+|---|---|---|
+| Act directly | trades by itself | trades by itself, after you typed REAL MONEY once |
+| Suggest | waits for your click | waits for your click |
+| Only look | never trades | never trades |
+
+With real money it goes back to asking when its last trades lost clearly (at least 20 trades, t below
+-1.5). It may move a stop only closer to the price. It sees the positions you opened by hand and
+counts them as risk already taken, but never touches one without asking. Changing settings or its
+own rules always takes your click. Real money, the broker connection, plugins, passwords and its own
+permission belong to you.
+
+## Your rules
+
+The folder `playbook/` holds Markdown files with your rules, strategies and wishes. Edit them under
+*Settings > AI > Playbook* or with any editor. The mind reads them at every decision, so a change
+counts at once. They are guidance for a language model, not a lock: what must never happen belongs
+under *Settings > Risk*, which is enforced by code.
+
+## The setup
+
+The setup connects the AI first, reads your account, asks what only you know, and lets the AI propose
+markets, bar length, strategies, mission and rules. It sees only what was measured on your account.
+The most you can lose comes from your answer, not from the AI, and a market whose smallest lot is too
+large for that is never offered.
+
+## Providers
+
+| Provider | Access |
+|---|---|
+| Codex | the ChatGPT plan you are signed in to with the [Codex CLI](https://developers.openai.com/codex/cli) |
+| Claude, OpenRouter | one click in the browser, or a key |
+| OpenAI, Gemini, DeepSeek, xAI, Mistral, Groq | a key |
+| Ollama | free, on your own computer |
+| Your own | any server in the format of OpenAI |
+
+Connect several, also several accounts of one provider if its terms allow that. They are used in your
+order. When one reaches its limit or does not answer, the next one takes over, even in the middle of a
+conversation, and the first returns when its limit is over. Decisions about trades come first,
+conversations second, summaries last; a connection marked *light* takes the small work first.
+
+Model lists come from the provider itself, so they do not go stale. Adding a provider that speaks
+OpenAI's format takes one entry in `ai/providers.py`. Codex is a coding agent, so its shell, plugins
+and memories are switched off, its sandbox is read-only, it starts in an empty folder, and it never
+sees our keys.
+
+## Does it learn?
+
+- The **own model** is trained again every 24 hours. *Experience* shows its result on unseen prices
+  after every round, so you can see whether more data helps.
+- After each trade the AI writes a **lesson**, and gets the fitting ones before the next decision.
+- Its **record** in multiples of the risk is part of every decision.
+- Opinions of advisors are written down before the outcome is known. One whose doubts would have cost
+  money loses its say.
+
+The language model itself is not trained here. It gets better evidence, not a better brain.
+
+## Is it any good at trading?
+
+**Nobody has shown that a language model beats the market reliably, and we have not either.**
+
+| Finding | Source |
+|---|---|
+| In 32,527 forecasts made without look-ahead, language models chased the trend and were as accurate as chance | [arXiv 2612.04972](https://arxiv.org/abs/2612.04972) |
+| Under an honest evaluation, no strategy found by a language model survived | [arXiv 2608.27734](https://arxiv.org/abs/2608.27734) |
+| Two LLM trading agents lost to buy-and-hold over long periods | [FINSABER](https://arxiv.org/abs/2505.07078) |
+| Jev's guesses about direction were [worse than a coin flip](https://github.com/r4topunk/jev-trading-study), its check of a reason against data was good | |
+
+The design follows from that. Waiting is the normal answer, the prompt warns of chasing the last
+move, a trained model and tested strategies stand beside the language model, and code limits every
+loss. The pattern of memory and reflection comes from
+[FinMem](https://arxiv.org/abs/2311.13743), [FinAgent](https://arxiv.org/abs/2402.18485),
+[FinCon](https://arxiv.org/abs/2407.06567) and [Reflexion](https://arxiv.org/abs/2303.11366).
+
+The decisions of the AI cannot be backtested, because it may remember what happened. *Replay* and the
+evidence page therefore show the strategies only. Judge the AI by its record in a demo account.
+
+## Cost and privacy
+
+One decision is one question: two markets on hourly bars make 48 a day. Every question sends prices,
+positions, results and settings to the provider you chose, but never passwords or keys. Articles and
+headlines are text by strangers. The prompt says so, but the limits in code are what protects you.

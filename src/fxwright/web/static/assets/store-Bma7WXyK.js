@@ -1,0 +1,1 @@
+import{z as e}from"./index-BclJrGB6.js";var t=e({},`fxwright-drawings`),n=(e,n)=>t.set(t=>({...t,[e]:n(t[e]??[])})),r=(e,t)=>n(e,e=>[...e,{...t,id:crypto.randomUUID()}]),i=(e,t)=>n(e,e=>e.filter(e=>e.id!==t)),a=e=>n(e,()=>[]);export{i,a as n,t as r,r as t};

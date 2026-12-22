@@ -1,0 +1,1 @@
+function e(e){let t=Math.round(-Math.log10(e));return t===3||t===5?e*10:e}export{e as t};

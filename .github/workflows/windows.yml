@@ -1,0 +1,18 @@
+# Every push is checked on Cloudflare (see CONTRIBUTING.md). This one runs only by hand, from the
+# Actions tab, for the one thing Cloudflare cannot do: testing on Windows.
+name: Windows
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -e ".[dev]"
+      - run: pytest

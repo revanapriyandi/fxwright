@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 236 48" role="img" aria-label="FXWright">
+  <path fill="#eef2f8" d="M7 5L20.5 5L20.5 8.15L12.5 6.25L12.5 17.25L20.5 15.35L20.5 43L7 43z" />
+  <path fill="#5b93ff" d="M42 5L22.5 5L22.5 9.4625L14.5 8.0875L14.5 15.4125L22.5 14.0375L22.5 18.5L42 18.5zM22.5 23.5L34.5 23.5L34.5 33.5L22.5 33.5z" />
+  <text x="58" y="34" fill="#eef2f8" font-family="Geist, Inter, Segoe UI, Helvetica, Arial, sans-serif" font-size="32" font-weight="600" letter-spacing="-0.8">FXWright</text>
+</svg>

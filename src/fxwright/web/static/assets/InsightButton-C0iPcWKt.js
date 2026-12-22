@@ -1,0 +1,1 @@
+import{Ar as e,J as t,Ka as n,Ti as r,W as i,an as a}from"./index-BclJrGB6.js";var o=n();function s({title:n,about:s}){let c=t();return o.jsxs(a,{variant:`outline`,size:`sm`,onClick:()=>c({title:n,body:o.jsx(i,{about:s(),isOpen:!0})}),children:[o.jsx(e,{}),` `,r(`Explain`)]})}export{s as t};

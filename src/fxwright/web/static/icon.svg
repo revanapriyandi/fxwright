@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+  <style>
+    .a { fill: #0d1626 }
+    .b { fill: #1f5be0 }
+    @media (prefers-color-scheme: dark) { .a { fill: #eef2f8 } .b { fill: #5b93ff } }
+  </style>
+  <path class="a" d="M7 5L20.5 5L20.5 8.15L12.5 6.25L12.5 17.25L20.5 15.35L20.5 43L7 43z" />
+  <path class="b" d="M42 5L22.5 5L22.5 9.4625L14.5 8.0875L14.5 15.4125L22.5 14.0375L22.5 18.5L42 18.5zM22.5 23.5L34.5 23.5L34.5 33.5L22.5 33.5z" />
+</svg>

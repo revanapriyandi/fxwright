@@ -1,0 +1,6 @@
+{
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "fxwright",
+  "main": "cloudflare/worker.js",
+  "compatibility_date": "2026-12-01"
+}

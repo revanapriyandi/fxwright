@@ -1,0 +1,47 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import 'shadcn/tailwind.css';
+@import '@fontsource-variable/geist';
+@import './theme.css';
+
+@custom-variant dark (&:is(.dark *));
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  html {
+    @apply font-sans;
+    scrollbar-color: var(--border) transparent;
+  }
+
+  body {
+    @apply bg-background text-foreground tabular-nums antialiased;
+  }
+
+  /* Text a finger can hit, and 16px so a phone does not zoom in. */
+  @media (pointer: coarse) {
+    [data-slot='button']:not([data-size^='icon-x']),
+    [data-slot='input'],
+    [data-slot='select-trigger'],
+    [data-slot='toggle-group-item'],
+    [data-slot='sidebar-menu-button'] {
+      min-height: 2.75rem;
+    }
+
+    [data-slot='input'],
+    [data-slot='textarea'] {
+      font-size: 1rem;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

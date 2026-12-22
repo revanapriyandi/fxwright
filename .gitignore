@@ -1,0 +1,17 @@
+__pycache__/
+*.egg-info/
+.venv/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Never publish credentials, account history or your own settings
+.env
+/config.yaml
+/config.yaml.bak
+/data/
+node_modules/
+/playbook/
+.venv-check/
+.wrangler/

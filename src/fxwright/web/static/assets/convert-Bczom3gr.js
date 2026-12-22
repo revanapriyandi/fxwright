@@ -1,0 +1,1 @@
+var e=e=>({...e,opened:e.created,exitPrice:e.exit_price}),t=e=>({...e,exitPrice:e.exit_price,costs:e.costs+e.swap}),n=e=>({...e,exitPrice:null,closed:null,pnl:e.profit,costs:e.swap});export{e as n,n as r,t};

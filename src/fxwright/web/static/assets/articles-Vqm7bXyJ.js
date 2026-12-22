@@ -1,0 +1,1 @@
+import{Ci as e,Ua as t,vi as n,yi as r}from"./index-BclJrGB6.js";var i=e=>n(`article?link=${encodeURIComponent(e)}`),a=e=>t({queryKey:[`article`,e],queryFn:()=>i(e),staleTime:1/0,retry:!1}),o=(n,i)=>t({queryKey:[`summary`,n,e],queryFn:()=>r(`article/summary`,{link:n,language:e}),staleTime:1/0,refetchOnWindowFocus:!1,retry:!1,enabled:i});export{a as n,o as r,i as t};

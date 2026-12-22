@@ -1,0 +1,122 @@
+/* Colours of a trading desk: deep ink surfaces, one blue for actions, and green and red kept
+   strictly for money. Gains and losses always carry a sign or an arrow as well. */
+@theme inline {
+  --font-sans: 'Geist Variable', 'Segoe UI Variable Text', system-ui, sans-serif;
+  --font-heading: var(--font-sans);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-up: var(--up);
+  --color-down: var(--down);
+  --color-warn: var(--warn);
+
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--primary);
+  --color-sidebar-primary-foreground: var(--primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--foreground);
+  --color-sidebar-border: var(--border);
+  --color-sidebar-ring: var(--ring);
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+}
+
+:root {
+  --radius: 0.625rem;
+
+  --background: #eef1f6;
+  --foreground: #0d1626;
+  --card: #ffffff;
+  --card-foreground: #0d1626;
+  --popover: #ffffff;
+  --popover-foreground: #0d1626;
+  --primary: #1f5be0;
+  --primary-foreground: #ffffff;
+  --secondary: #e6ebf3;
+  --secondary-foreground: #0d1626;
+  --muted: #eef2f8;
+  --muted-foreground: #54627a;
+  --accent: #e3eafb;
+  --accent-foreground: #0d1626;
+  --destructive: #ae1f33;
+  --border: #d9e0eb;
+  --input: #8391a8;
+  --ring: #1f5be0;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #54627a;
+  --sidebar-accent: #e3eafb;
+
+  --up: #066543;
+  --down: #ae1f33;
+  --warn: #7a4e00;
+
+  /* Series in a fixed order that colour-blind readers can tell apart. */
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
+  --series-4: #f2a600;
+  --series-5: #ee7fac;
+  --series-6: #008a17;
+  --series-7: #6a4ce2;
+  --series-8: #ec4647;
+}
+
+.dark {
+  color-scheme: dark;
+
+  --background: #080c13;
+  --foreground: #e8edf6;
+  --card: #0f1520;
+  --card-foreground: #e8edf6;
+  --popover: #141c2a;
+  --popover-foreground: #e8edf6;
+  --primary: #5b93ff;
+  --primary-foreground: #04102a;
+  --secondary: #1a2434;
+  --secondary-foreground: #e8edf6;
+  --muted: #161f2e;
+  --muted-foreground: #92a0b8;
+  --accent: #1b2840;
+  --accent-foreground: #e8edf6;
+  --destructive: #ff6b7c;
+  --border: #1f2a3c;
+  --input: #55657f;
+  --ring: #5b93ff;
+  --sidebar: #0b1019;
+  --sidebar-foreground: #92a0b8;
+  --sidebar-accent: #17233a;
+
+  --up: #22cf92;
+  --down: #ff6b7c;
+  --warn: #f6bd54;
+
+  --series-1: #4a94f5;
+  --series-2: #e76624;
+  --series-3: #00b294;
+  --series-4: #d99a12;
+  --series-5: #e24d8b;
+  --series-6: #0aac23;
+  --series-7: #9887ef;
+  --series-8: #eb6263;
+}

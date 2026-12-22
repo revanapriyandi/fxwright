@@ -1,0 +1,19 @@
+# For accounts so small that the 0.01 minimum lot sets the risk. Losing streaks hurt here:
+# five losses at 4% cost about 18% of the account. Prefer a cent account if you can.
+
+mode: demo
+
+markets:
+  - symbol: EURUSD
+    timeframe: M15 # shorter bars mean closer stops, which the minimum lot can afford
+    strategies: [ai_forecast, trend_breakout, session_breakout, mean_reversion]
+
+risk:
+  risk_per_trade_pct: 2.0
+  max_risk_per_trade_pct: 4.0
+  max_daily_loss_pct: 6.0
+  max_drawdown_pct: 25.0
+  max_open_positions: 1
+  max_trades_per_day: 4
+  max_losses_per_day: 2
+  day_timezone: Asia/Jakarta

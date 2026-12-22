@@ -1,0 +1,23 @@
+# systemd unit for Linux. The MetaTrader5 package only exists for Windows Python, so both the
+# terminal and this bot run inside the same Wine prefix. Adjust the user, paths and display.
+[Unit]
+Description=FXWright trading bot
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+User=fxwright
+WorkingDirectory=/opt/fxwright
+Environment=WINEPREFIX=/opt/fxwright/wine
+Environment=DISPLAY=:99
+ExecStart=/usr/bin/wine python.exe -m fxwright --config config.yaml run
+Restart=on-failure
+RestartSec=15
+RestartPreventExitStatus=2
+KillSignal=SIGINT
+TimeoutStopSec=60
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

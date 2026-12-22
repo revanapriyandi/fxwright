@@ -1,0 +1,28 @@
+// From "start" to the first decision.
+export const STARTUP = {
+  '{n} bars': '{n} bar',
+  'Setting everything up': 'Menyiapkan semuanya',
+  'The AI has not started': 'AI belum menyala',
+  'Usually done within a minute.': 'Biasanya selesai dalam semenit.',
+  'Solve this first, then start again.': 'Selesaikan ini dulu, lalu nyalakan lagi.',
+  'The AI is getting ready': 'AI sedang bersiap',
+  'The AI is ready': 'AI sudah siap',
+  'Continue in the background': 'Lanjutkan di latar belakang',
+  'In the background': 'Di latar belakang',
+  '{n} in the background': '{n} proses di latar belakang',
+  'Training the model again': 'Melatih ulang model',
+  'Checking the setup': 'Memeriksa penyiapan',
+  'Reading the account': 'Membaca akun',
+  'Sending the test order': 'Mengirim order percobaan',
+  'Installing a component': 'Memasang komponen',
+  'Signing in to the AI': 'Masuk ke AI',
+  'Replaying history': 'Memutar ulang riwayat',
+  'Preparing the practice account': 'Menyiapkan akun latihan',
+  'Show the steps': 'Lihat langkahnya',
+  'Fetching years of prices: {name}': 'Mengambil harga bertahun-tahun: {name}',
+  'Connecting to your account': 'Menyambung ke akun Anda',
+  'Reading VIX and interest rates': 'Membaca VIX dan suku bunga',
+  'Reading the charts of your markets': 'Membaca grafik pasar Anda',
+  'Testing the strategies on prices they have never seen':
+    'Menguji strategi pada harga yang belum pernah dilihatnya',
+};

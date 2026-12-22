@@ -1,0 +1,79 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "fxwright"
+dynamic = ["version"]
+description = "Open-source AI trading for MetaTrader 5 that shows its evidence and limits its losses in code"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+keywords = [
+    "forex", "trading-bot", "ai-trading", "algorithmic-trading", "metatrader5", "mt5", "llm",
+    "ai-agent",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Topic :: Office/Business :: Financial :: Investment",
+    "Typing :: Typed",
+]
+dependencies = [
+    "lightgbm>=4.3",
+    "matplotlib>=3.8",
+    "numpy>=1.26",
+    "pydantic>=2.7",
+    "PyYAML>=6.0",
+    "tzdata; sys_platform == 'win32'",
+]
+
+[project.optional-dependencies]
+mt5 = ["MetaTrader5>=5.0.45; sys_platform == 'win32'"]
+llm = ["anthropic>=1.0"]
+dev = ["pytest>=8", "ruff>=0.8", "mypy>=1.13", "types-PyYAML"]
+
+[project.urls]
+Homepage = "https://github.com/revanapriyandi/fxwright"
+Issues = "https://github.com/revanapriyandi/fxwright/issues"
+
+[project.scripts]
+fxwright = "fxwright.cli:main"
+
+[tool.hatch.version]
+path = "src/fxwright/__init__.py"
+
+[tool.ruff]
+line-length = 100
+src = ["src"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF", "PT", "C90", "PLR0912", "PLR0915"]
+ignore = [
+    "S310", # URLs are checked for https before opening
+    "S608", # the only dynamic SQL is built from constants in store.py
+]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 12
+
+[tool.ruff.lint.pylint]
+max-statements = 45
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101", "S104", "S105", "S106", "S603"]
+
+[tool.mypy]
+strict = true
+files = ["src"]
+
+[[tool.mypy.overrides]]
+module = ["lightgbm.*", "MetaTrader5"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

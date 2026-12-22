@@ -1,0 +1,336 @@
+"""One interface for every provider."""
+
+from __future__ import annotations
+
+import io
+import json
+import threading
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+from types import SimpleNamespace as NS
+from typing import Any, get_args
+from urllib.parse import parse_qs, urlsplit
+
+import pytest
+from pydantic import BaseModel
+
+from fxwright import ai
+from fxwright.ai import (
+    Keys,
+    Problem,
+    Result,
+    Results,
+    Turn,
+    User,
+    codex_model,
+    open_model,
+    openrouter,
+)
+from fxwright.ai.access import Catalog, _describe
+from fxwright.ai.claude_model import ClaudeModel
+from fxwright.ai.codex_model import CodexModel
+from fxwright.ai.open_model import OpenModel
+from fxwright.ai.router import Candidate, Health, Router
+from fxwright.config import AIConfig, AIConnection, Config
+from fxwright.config.files import add_secrets, read_env
+from fxwright.config.schema import AIProvider
+from fxwright.data.web import fetch_json
+from fxwright.domain import FatalError
+from fxwright.web.agent.tools import SCHEMAS
+
+
+class Shape(BaseModel):
+    word: str
+
+
+class Provider:
+    def __init__(self, *answers: Any) -> None:
+        self.answers = list(answers)
+        self.bodies: list[Any] = []
+
+    def __call__(self, url: str, body: Any, key: str, timeout: float) -> Any:
+        self.bodies.append(body)
+        answer = self.answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return {"choices": [answer]}
+
+
+def model(*answers: Any) -> tuple[OpenModel, Provider]:
+    provider = Provider(*answers)
+    return OpenModel("me", "Example", "https://ai.example/v1/", "key", "m", 5, provider), provider
+
+
+def refusal(code: int, body: str = "") -> urllib.error.HTTPError:
+    return urllib.error.HTTPError("u", code, "", {}, io.BytesIO(body.encode()))  # type: ignore[arg-type]
+
+
+@pytest.fixture(autouse=True)
+def no_waiting(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(open_model, "_FIRST_PAUSE", 0.0)
+
+
+def test_the_settings_and_the_registry_know_the_same_providers() -> None:
+    assert set(get_args(AIProvider)) == set(ai.PROVIDERS)
+
+
+def test_a_tool_call_goes_there_and_back() -> None:
+    function = {"name": "get_chart", "arguments": '{"symbol": "EURUSD"}'}
+    message = {
+        "content": None,
+        "tool_calls": [{"id": "7", "type": "function", "function": function}],
+        "reasoning_content": "thinking",
+        "annotations": [],
+    }
+    talk, provider = model({"message": message}, {"message": {"content": "Calm."}})
+    question = User("EURUSD?")
+    reply = talk.turn("Be brief", SCHEMAS, [question])
+    assert reply.calls == [("7", "get_chart", {"symbol": "EURUSD"})]
+    assert "annotations" not in reply.raw
+    assert reply.raw["reasoning_content"] == "thinking"
+    history: list[Turn] = [question, reply, Results([Result("7", "1.07", False)])]
+    assert talk.turn("Be brief", SCHEMAS, history).texts == ["Calm."]
+    sent = provider.bodies[1]["messages"]
+    assert [m["role"] for m in sent] == ["system", "user", "assistant", "tool"]
+    assert sent[-1]["tool_call_id"] == "7"
+
+
+def test_tools_are_described_in_words_every_provider_accepts() -> None:
+    talk, provider = model({"message": {"content": "ok"}})
+    talk.turn("s", SCHEMAS, [])
+    text = json.dumps(provider.bodies[0]["tools"])
+    assert "additionalProperties" not in text
+    tools = {
+        t["function"]["name"]: t["function"]["parameters"]["properties"]
+        for t in provider.bodies[0]["tools"]
+    }
+    assert "enum" not in tools["place_order"]["side"]
+    assert "enum" in tools["control_bot"]["action"]
+
+
+@pytest.mark.parametrize(
+    ("content", "expected"),
+    [('{"word": "a"}', "a"), ('Sure:\n```json\n{"word": "b"}\n```', "b")],
+)
+def test_a_fixed_shape_is_read_from_any_answer(content: str, expected: str) -> None:
+    talk, _ = model({"message": {"content": content}})
+    found = talk.fill("s", "t", Shape)
+    assert found is not None
+    assert found.word == expected
+
+
+def test_problems_are_told_in_plain_words() -> None:
+    with pytest.raises(FatalError, match="cannot be used"):
+        model({"message": {"content": "no json"}})[0].fill("s", "t", Shape)
+    with pytest.raises(FatalError, match="refused the key"):
+        model(refusal(401))[0].turn("s", [], [])
+    body = '[{"error": {"message": "no such model"}}]'
+    with pytest.raises(FatalError, match="no such model"):
+        model(refusal(404, body))[0].turn("s", [], [])
+    talk, _ = model(refusal(500), refusal(503), {"message": {"content": "there"}})
+    assert talk.turn("s", [], []).texts == ["there"]
+    declined = {"message": {"content": None}, "finish_reason": "content_filter"}
+    assert model(declined)[0].turn("s", [], []).refused
+
+
+def test_another_provider_can_take_over_in_the_middle() -> None:
+    use = NS(type="tool_use", id="1", name="get_status", input={})
+    answer = NS(stop_reason="tool_use", content=[NS(type="text", text="Looking."), use])
+    asked: list[Any] = []
+    client = NS(messages=NS(create=lambda **request: asked.append(request) or answer))
+    claude = ClaudeModel("claude-1", "claude-x", client)
+    said = claude.turn("s", [], [User("Status?")])
+    assert (said.texts, said.calls) == (["Looking."], [("1", "get_status", {})])
+    history: list[Turn] = [User("Status?"), said, Results([Result("1", "fine", True)])]
+    claude.turn("s", [], history)
+    assert asked[1]["messages"][1]["content"] is answer.content  # its own words, unchanged
+    assert asked[1]["messages"][2]["content"][0]["is_error"] is True
+
+    other, provider = model({"message": {"content": "All fine."}})
+    then = other.turn("s", [], history)
+    sent = provider.bodies[0]["messages"]
+    assert sent[2]["tool_calls"][0]["function"] == {"name": "get_status", "arguments": "{}"}
+    assert sent[3]["content"] == "Error: fine"
+    claude.turn("s", [], [*history, then])
+    back = asked[2]["messages"][3]
+    assert back == {"role": "assistant", "content": [{"type": "text", "text": "All fine."}]}
+
+
+def test_codex_only_reads_and_answers(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(codex_model, "program", lambda: "codex")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "secret")
+    seen: dict[str, Any] = {}
+
+    def run(command: list[str], **options: Any) -> NS:
+        seen.update(command=command, **options)
+        schema = json.loads(Path(command[command.index("--output-schema") + 1]).read_text())
+        assert schema["additionalProperties"] is False
+        answer = {"text": "", "calls": [{"name": "get_status", "input": "{}"}]}
+        if "word" in schema["properties"]:
+            answer = {"word": "a"}
+        Path(command[command.index("-o") + 1]).write_text(json.dumps(answer))
+        return NS(returncode=0, stderr=b"")
+
+    talk = CodexModel("c", "gpt-x", 5, tmp_path, run)
+    reply = talk.turn("s", SCHEMAS, [User("Status?")])
+    assert [(c.name, c.input) for c in reply.calls] == [("get_status", {})]
+    assert "ANTHROPIC_API_KEY" not in seen["env"]
+    assert seen["env"]["CODEX_HOME"] == str(tmp_path)
+    command = seen["command"]
+    assert command[command.index("--sandbox") + 1] == "read-only"
+    assert "shell_tool" in command
+    found = talk.fill("s", "t", Shape)
+    assert found is not None
+    assert found.word == "a"
+
+    def fail(errors: bytes) -> Problem:
+        broken = CodexModel("c", "gpt-x", 5, None, lambda *a, **k: NS(returncode=1, stderr=errors))
+        with pytest.raises(Problem) as caught:
+            broken.turn("s", [], [])
+        return caught.value
+
+    assert fail(b"You have hit your usage limit.").kind == "limit"
+    assert fail(b"401 Unauthorized").kind == "access"
+    assert fail(b"strange").kind == "down"
+
+
+# --- several connections ---
+class Fake:
+    def __init__(self, answer: Any) -> None:
+        self.answer, self.asked = answer, 0
+
+    def fill(self, system: str, text: str, shape: Any) -> Any:
+        self.asked += 1
+        if isinstance(self.answer, Exception):
+            raise self.answer
+        return self.answer
+
+
+def router(folder: Path, task: Any, **models: tuple[Fake, bool]) -> Router:
+    listed = [
+        Candidate(name, name, light, lambda left, found=fake: found)  # type: ignore[misc]
+        for name, (fake, light) in models.items()
+    ]
+    return Router(listed, Health(folder / "health.json"), task, 60)
+
+
+def test_the_next_ai_takes_over_when_a_limit_is_reached(tmp_path: Path) -> None:
+    best, second = Fake(Problem("full", "limit", 1800)), Fake("second")
+    for _ in range(3):
+        found = router(tmp_path, "trade", best=(best, False), second=(second, False))
+        assert found.fill("s", "t", Shape) == "second"  # type: ignore[comparison-overlap]
+    assert (best.asked, second.asked) == (1, 3)  # it is left alone until the limit is over
+    row = Health(tmp_path / "health.json").all()["best"]
+    assert row["kind"] == "limit"
+    assert 1700 < row["until"] - time.time() <= 1800
+    shown = Health(tmp_path / "health.json").report()
+    assert [(shown[k]["resting"], shown[k]["answers"]) for k in ("best", "second")] == [
+        (True, 0),
+        (False, 3),
+    ]
+    Health(tmp_path / "health.json").forgive("best")
+    best.answer = "best"
+    again = router(tmp_path, "trade", best=(best, False), second=(second, False))
+    assert again.fill("s", "t", Shape) == "best"  # type: ignore[comparison-overlap]
+
+
+def test_light_work_spares_the_best_ai(tmp_path: Path) -> None:
+    best, cheap = Fake("best"), Fake("cheap")
+    listed = {"best": (best, False), "cheap": (cheap, True)}
+    assert router(tmp_path, "light", **listed).fill("s", "t", Shape) == "cheap"  # type: ignore[comparison-overlap]
+    assert router(tmp_path, "trade", **listed).fill("s", "t", Shape) == "best"  # type: ignore[comparison-overlap]
+    cheap.answer = Problem("full", "limit")
+    assert router(tmp_path, "light", **listed).fill("s", "t", Shape) == "best"  # type: ignore[comparison-overlap]
+
+
+def test_when_nobody_can_answer_it_says_so(tmp_path: Path) -> None:
+    with pytest.raises(FatalError, match="Connect an AI"):
+        router(tmp_path, "agent").fill("s", "t", Shape)
+    full, gone = Fake(Problem("full", "limit")), Fake(FatalError("not set up"))
+    with pytest.raises(FatalError, match="No AI can answer"):
+        router(tmp_path, "agent", full=(full, False), gone=(gone, False)).fill("s", "t", Shape)
+    with pytest.raises(FatalError, match="No AI can answer"):
+        router(tmp_path, "agent", full=(full, False)).fill("s", "t", Shape)
+
+
+def test_every_account_has_its_own_key(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    known = {"OPENAI_API_KEY": "a", "OPENAI_API_KEY_3": "c"}
+    keys = Keys(known.get, tmp_path)
+    assert keys.accounts("openai") == [1, 3]
+    assert (keys.key("openai", 3), keys.key("openai", 2)) == ("c", "")
+    assert keys.codex_home(1) is None
+    assert keys.codex_home(2) == tmp_path / "accounts" / "codex-2"
+    for runs in (True, False):
+        monkeypatch.setattr("fxwright.ai.access._is_running", lambda url, runs=runs: runs)
+        assert keys.is_ready("ollama") is runs
+    assert keys.is_ready("custom", 1, "http://localhost:1234/v1")
+    with pytest.raises(Problem, match="Connect Mistral"):
+        keys.connect(AIConnection(provider="mistral", model="m"))
+    with pytest.raises(Problem, match="Choose a model"):
+        keys.connect(AIConnection(provider="openai"))
+
+
+def test_the_same_connection_is_not_listed_twice() -> None:
+    one = {"provider": "openai", "model": "m"}
+    AIConfig.model_validate({"connections": [one, {**one, "account": 2}]})
+    with pytest.raises(ValueError, match="twice"):
+        AIConfig.model_validate({"connections": [one, one]})
+
+
+@pytest.mark.parametrize("url", ["http://ai.example/v1", "file:///etc/passwd", "ftp://localhost"])
+def test_keys_never_travel_unprotected(url: str) -> None:
+    market = [{"symbol": "EURUSD", "strategies": ["trend_breakout"]}]
+    connection = {"provider": "custom", "model": "m", "url": url}
+    with pytest.raises(ValueError, match="https"):
+        Config.model_validate({"markets": market, "ai": {"connections": [connection]}})
+    with pytest.raises(ValueError, match="https"):
+        fetch_json(url, "key", 1)
+
+
+def test_models_are_searched_and_kept(monkeypatch: pytest.MonkeyPatch) -> None:
+    rows = [
+        {"id": "models/fast-1", "name": "Fast One"},
+        {"id": "no-tools", "supported_parameters": ["seed"]},
+        {"id": "smart-2", "pricing": {"prompt": "0.000002", "completion": "0.00001"}},
+        {"id": "auto", "pricing": {"prompt": "-1", "completion": "-1"}},
+    ]
+    asked: list[str] = []
+    monkeypatch.setattr(
+        "fxwright.ai.access.list_models", lambda name, url, key: asked.append(url) or rows
+    )
+    catalog, keys = Catalog(), Keys(lambda name: "key", Path())
+    one = AIConnection(provider="openai")
+    found = catalog.search(one, keys, "")
+    assert [row["id"] for row in found] == ["fast-1", "smart-2", "auto"]
+    assert found[1]["price"] == pytest.approx([2, 10])
+    assert found[2]["price"] is None
+    assert [r["id"] for r in catalog.search(one, keys, "one")] == ["fast-1"]
+    assert len(asked) == 1
+    assert _describe({"id": "x"}) == {"id": "x", "name": "x", "price": None}
+
+
+def test_one_click_gives_a_key_only_to_the_right_answer(tmp_path: Path) -> None:
+    exchanged: list[Any] = []
+
+    def exchange(url: str, body: Any, token: str, timeout: float) -> Any:
+        exchanged.append(body)
+        return {"key": "sk-new"}
+
+    def owner(page: str) -> None:
+        query = parse_qs(urlsplit(page).query)
+        back = query["callback_url"][0].replace("localhost", "127.0.0.1")
+
+        def answer() -> None:
+            with pytest.raises(urllib.error.HTTPError):
+                urllib.request.urlopen(f"{back}?code=stolen&state=wrong")
+            urllib.request.urlopen(f"{back}?code=good&state={query['state'][0]}").read()
+
+        threading.Thread(target=answer).start()
+
+    key = openrouter.sign_in(owner, exchange)
+    assert key == "sk-new"
+    assert exchanged[0]["code"] == "good"
+    add_secrets(tmp_path / ".env", {"OPENROUTER_API_KEY": key})
+    assert read_env(tmp_path / ".env") == {"OPENROUTER_API_KEY": "sk-new"}

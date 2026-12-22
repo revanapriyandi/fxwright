@@ -1,0 +1,116 @@
+# The brain
+
+The brain answers one question for every closed bar: *is there a trade here worth its cost, and can
+that be proven?* Usually the answer is no.
+
+With an AI in the lead, [the mind](ai.md) takes the decision and everything on this page is its
+evidence. The path below is how the strategies decide when no AI is connected or you choose fixed
+rules, and how every test on the past works.
+
+## The path of a decision
+
+| Step | Question | Outcome when it fails |
+|---|---|---|
+| 1. Evidence | Has this strategy earned money on data it had not seen? | live: skipped, demo: allowed |
+| 2. Pattern | Does the strategy see its setup? | no trade |
+| 3. Regime | Trend, range or chaos: does it suit the strategy? | no trade |
+| 4. Cost | Is the spread below 15% of the stop distance? | no trade |
+| 5. Meta filter | Do past trades in similar conditions beat break-even? | no trade |
+| 6. Agreement | Do strategies point the same way? | no trade |
+| 7. Advisors | News due? VIX extreme? Objection of an AI? | cancelled or half size |
+| 8. Risk | What volume keeps the loss within limits? | no trade |
+
+No step can enlarge a trade. Every decision and its reasons are stored; `fxwright status` shows them.
+
+## Who does what
+
+- **Rules propose.** `trend_breakout`, `session_breakout` and `mean_reversion` are simple and
+  explainable.
+- **The AI forecaster also proposes.** `ai_forecast` is gradient boosting (LightGBM) trained on
+  years of bars plus global context. It estimates the chance that a trade reaches its target before
+  its stop. It gets no privileges: same gate, same costs, same limits.
+- **The meta filter vetoes** rule-based trades taken in conditions that lost before.
+- **Advisors know what prices do not:** scheduled news, the VIX and, optionally, [Jev and a language model](ai.md) reading
+  headlines. They can only cancel or shrink.
+- **Risk decides** size, alone.
+
+## What the AI learns from
+
+| Group | Inputs |
+|---|---|
+| Price | returns over 1 to 96 bars, distance from averages, position in the recent range |
+| Conditions | trend efficiency, volatility, spread, hour and weekday |
+| Fear | VIX level and 5-day change |
+| Turmoil | daily US Economic Policy Uncertainty index, built from newspaper coverage |
+| Interest rates | 20-day change in the US 2-year yield, slope of the US curve |
+
+Global series come from [FRED](https://fred.stlouisfed.org) without an API key. Each value becomes
+usable only after its publication day has passed, in training and live alike.
+
+## Learning in the background
+
+On first start the bot downloads up to five years of bars into its own archive. The archive only
+grows, so training data outlives what the broker keeps. Every 24 hours a separate process retrains
+everything and trading continues meanwhile.
+
+1. The first 40% of history only trains.
+2. The rest is split into six periods. Before each, models are fitted on the past alone, dropping
+   trades that had not closed yet.
+3. All results on unseen periods, costs included, go to the gate.
+
+## The evidence gate
+
+A strategy qualifies for live trading only if, on unseen data, it has:
+
+- at least 100 trades
+- a profit factor of at least 1.1
+- a profit even if costs rise by 50%
+- 95% confidence by the Deflated Sharpe Ratio, which demands more the more variants were tried.
+  Every strategy, market and month of retraining counts as another attempt
+- at most a 20% chance of losing money in cross-validated halves of the history
+
+Afterwards, live results are watched. Twenty or more trades that clearly contradict the evidence
+suspend the strategy until it qualifies again.
+
+## Does the gate work?
+
+Measured on synthetic markets of 15,000 hourly bars, where the truth is known. The table counts how
+many markets each strategy qualified on:
+
+| Market | Markets | `ai_forecast` | `trend_breakout` | `session_breakout` | `mean_reversion` |
+|---|---|---|---|---|---|
+| Pure noise, no costs | 50 | 0 | 0 | 0 | 0 |
+| Pure noise, with costs | 50 | 0 | 0 | 0 | 0 |
+| Weak trends | 20 | 1 | 4 | 1 | 0 |
+| Strong trends | 20 | 20 | 20 | 20 | 0 |
+
+Luck does not get through, and a strong edge does. The price of that caution is visible in the
+third row: a weak but real edge is usually rejected until more history has accumulated.
+
+## Is there an edge in real prices?
+
+**Not with the built-in strategies, in the one check made so far.** On hourly Yahoo Finance prices
+from March 2024 to December 2026, with a 1.0 pip spread and 0.2 pip slippage per side, none of the
+four strategies qualified on EURUSD, GBPUSD or AUDUSD: 0 of 12.
+
+That matches the research below. The built-in strategies are a sound starting point, not a money
+machine. With fixed rules and real money the bot sits still until something qualifies, by design.
+
+Two more checks on the prices of one broker: feeding RSI, MACD, ADX and others to the forecaster did
+not help (profit factor 0.82 to 0.84 on EURUSD, 0.82 to 0.69 on GBPUSD, so
+`brain.learning.use_indicators` is off), and the result of similar earlier trades predicted nothing
+(3,632 trades, correlation 0.002), so it was not built in.
+
+## Why it is built this way
+
+| Finding | Source | Consequence here |
+|---|---|---|
+| Intraday currency rules looked profitable before costs and not after | [Neely & Weller 1999](https://fraser.stlouisfed.org/files/docs/publications/frbsl_wp/1999-016.pdf) (1996 data) | costs in every simulation, cost gate, cost stress test |
+| Boosting and LSTM reached 50 to 51% accuracy on 5-minute Nasdaq futures; the LSTM added nothing | [arXiv 2605.17724](https://arxiv.org/abs/2605.17724) (preprint) | small boosted trees instead of deep learning |
+| Event-based triple-barrier labels beat next-bar labels, in crypto | [Financial Innovation 2025](https://link.springer.com/article/10.1186/s40854-025-00866-w) | the forecaster predicts target-before-stop |
+| Reinforcement learning on currency futures was weak and very sensitive to costs | [arXiv 2406.08013](https://arxiv.org/abs/2406.08013) | no reinforcement learning |
+| Two LLM trading agents lost to buy-and-hold over long periods, on US stocks | [FINSABER](https://arxiv.org/abs/2505.07078) | the AI decides with tested evidence beside it, and code limits every loss |
+| The best of many random strategies always looks good | [Deflated Sharpe Ratio](https://papers.ssrn.com/abstract=2460551), [PBO](https://papers.ssrn.com/abstract=2326253) | the evidence gate |
+
+Most of this evidence comes from other markets. None of it shows a method that reliably earns money
+in retail intraday forex.

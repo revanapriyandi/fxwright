@@ -1,0 +1,1 @@
+function e(e){let t=0;return e.map(e=>t+=e)}export{e as t};

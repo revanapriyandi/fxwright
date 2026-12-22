@@ -1,0 +1,63 @@
+# FXWright configuration. Every key is optional except `markets`.
+# Misspelled keys are rejected, so a typo can never silently disable a limit.
+
+mode: demo # demo | live. Live also needs `accept_live_risk: true` and proven strategies.
+data_dir: data
+
+broker:
+  type: mt5
+  # server: YourBroker-Demo   # with FXWRIGHT_MT5_LOGIN and FXWRIGHT_MT5_PASSWORD in .env
+  # terminal_path: C:\Program Files\MetaTrader 5\terminal64.exe
+  server_timezone: America/New_York # `fxwright doctor` checks this pair of settings
+  server_offset_hours: 7
+
+markets:
+  - symbol: EURUSD # exactly as your broker names it, including any suffix
+    timeframe: H1
+    strategies: [ai_forecast, trend_breakout, session_breakout, mean_reversion]
+  - symbol: XAUUSD
+    timeframe: H1
+    strategies: [ai_forecast, trend_breakout]
+
+risk:
+  risk_per_trade_pct: 0.5
+  max_risk_per_trade_pct: 1.0 # used only when the minimum lot forces more than the target
+  max_daily_loss_pct: 2.0
+  max_drawdown_pct: 10.0 # halts until `fxwright resume`
+  max_open_positions: 2
+  max_trades_per_day: 6
+  max_losses_per_day: 3
+  close_before_weekend: true
+  day_timezone: Asia/Jakarta
+
+costs: # used in simulation; measure your broker and err on the expensive side
+  commission_per_lot: 0
+  slippage_ticks: 3
+  min_spread_ticks: 10
+
+brain:
+  leader: ai # ai: a language model weighs all evidence and decides. strategies: the fixed rules do
+  learning:
+    history_years: 5
+    relearn_hours: 24
+  news:
+    minutes_before: 30
+    minutes_after: 30
+  turmoil:
+    reduce_above_vix: 30
+    stop_above_vix: 45
+  llm:
+    timeout_seconds: 90 # a decision that takes longer is dropped
+    enabled: false # only while the strategies lead: let the AI check their trades
+
+ai: # the language models that decide, talk and summarize. Without one, the strategies lead
+  connections: [] # in the order of trust; when one runs into its limit, the next one takes over
+  # - {provider: codex, model: gpt-6-sol}
+  # - {provider: gemini, model: "...", light: true}   # goes first for summaries
+  # - {provider: openai, model: "...", account: 2}    # uses OPENAI_API_KEY_2
+
+agent:
+  permission: act # look, suggest or act
+  accept_live_risk: false # a second yes, needed before it acts alone with real money
+  mission: "" # what it takes care of by itself
+  wake_minutes: 0 # extra looks between two bars; 0: none

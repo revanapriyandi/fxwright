@@ -1,0 +1,95 @@
+/** The AI agent, access to Claude, and Jev. */
+export const AGENT = {
+  'AI agent': 'Agent AI',
+
+  'Sign in again': 'Masuk ulang',
+
+  'Installing the official Claude package': 'Memasang paket resmi Claude',
+
+  'Clear the conversation': 'Bersihkan percakapan',
+  'Close the AI agent': 'Tutup Agent AI',
+  'What does the market look like right now?': 'Bagaimana keadaan pasar sekarang?',
+  'Explain the last decisions of the AI': 'Jelaskan keputusan terakhir AI',
+  'Check the AI, and fix what is wrong': 'Periksa AI, dan betulkan yang salah',
+  'Read the news and mark what matters today':
+    'Baca berita dan tandai yang penting hari ini',
+  'Your task or question': 'Tugas atau pertanyaan Anda',
+  'Give the agent a task, or ask it something': 'Beri agent tugas, atau tanyakan sesuatu',
+  Send: 'Kirim',
+  'Woke up at {time}': 'Bangun pukul {time}',
+  Conversation: 'Percakapan',
+  Thinking: 'Berpikir',
+
+  'Next look at {time}.': 'Bekerja lagi pukul {time}.',
+
+  Mission: 'Misi',
+  'Its notes': 'Catatannya',
+  'Work now': 'Kerjakan sekarang',
+  'Change the mission': 'Ubah misi',
+  'Give it a mission': 'Beri misi',
+  Checking: 'Memeriksa',
+  'Waiting for you': 'Menunggu Anda',
+  Declined: 'Ditolak',
+  'Not possible': 'Tidak bisa',
+  'Jev: {share} sure that the reason agrees with the chart.':
+    'Jev: {share} yakin alasannya cocok dengan grafik.',
+  Approve: 'Setujui',
+  Decline: 'Tolak',
+  'Let the AI learn now': 'Suruh AI belajar sekarang',
+  'Replay the past': 'Putar ulang masa lalu',
+  'Send a tiny trial order in the demo account':
+    'Kirim order percobaan kecil di akun demo',
+  'Close ticket {n}': 'Tutup tiket {n}',
+  'Move the stop of ticket {n}': 'Geser stop tiket {n}',
+  'Cancel order {n}': 'Batalkan order {n}',
+  'Let the AI trade {name}': 'Izinkan AI memperdagangkan {name}',
+  'Take {name} from the AI': 'Keluarkan {name} dari AI',
+  'Pull the emergency brake': 'Tarik rem darurat',
+  'Change the setting {name}': 'Ubah pengaturan {name}',
+  'New value': 'Nilai baru',
+  'at the current price': 'di harga sekarang',
+  'Reads the state of the AI': 'Membaca keadaan AI',
+  'Reads your account': 'Membaca akun Anda',
+  'Reads the price list': 'Membaca daftar harga',
+  'Studies {name}': 'Mempelajari {name}',
+  'Reads the news': 'Membaca berita',
+  'Looks at the evidence of the strategies': 'Melihat bukti tiap strategi',
+  'Looks at the closed trades': 'Melihat transaksi yang sudah ditutup',
+  'Reads the decisions of the AI': 'Membaca keputusan AI',
+  'Reads an article': 'Membaca artikel',
+  'Browses the articles of the community': 'Menelusuri artikel komunitas',
+  'Looks at the world economy': 'Melihat ekonomi dunia',
+  'Reads the settings': 'Membaca pengaturan',
+  'Reads the alerts': 'Membaca alarm',
+  'Reads the log': 'Membaca catatan sistem',
+  'Reads the results of the tests': 'Membaca hasil pengujian',
+  'Writes its notes': 'Menulis catatannya',
+  'Removes an alert': 'Menghapus alarm',
+  'Opens an article for you': 'Membuka artikel untuk Anda',
+  'Opens a page for you': 'Membuka halaman untuk Anda',
+  'Sends you a message': 'Mengirim pesan kepada Anda',
+  'Shows {name}': 'Menampilkan {name}',
+  'Draws on {name}': 'Menggambar di {name}',
+  'Sets an alert: {name} at {price}': 'Memasang alarm: {name} di {price}',
+
+  'Test the connection': 'Uji sambungan',
+  'Fast decision AI (Jev)': 'AI keputusan cepat (Jev)',
+  'Answers in under a second, for a tiny fraction of a cent. Independent tests found that it reads text well but does not foresee prices, so it checks trades instead of choosing them.':
+    'Menjawab di bawah satu detik, dengan biaya jauh di bawah satu sen. Uji independen menunjukkan ia pandai membaca teks tetapi tidak bisa meramal harga, jadi tugasnya memeriksa transaksi, bukan memilihnya.',
+
+  'Let Jev check every trade': 'Biarkan Jev memeriksa setiap transaksi',
+  'Right before a trade it judges the news, sudden shocks and the chart. It can cancel or halve the trade, never open one.':
+    'Tepat sebelum transaksi, ia menilai berita, guncangan mendadak, dan grafik. Ia bisa membatalkan atau memangkas separuh, tidak pernah membuka transaksi.',
+  'Access through': 'Akses lewat',
+  'API key of TypeSafe': 'Kunci API TypeSafe',
+  'It stays on this computer, in the file .env.':
+    'Disimpan di komputer ini saja, di berkas .env.',
+  'API key of Vercel AI Gateway': 'Kunci API Vercel AI Gateway',
+  'Half size when its doubt is above': 'Setengah ukuran jika keraguannya di atas',
+  'No trade when its doubt is above': 'Tidak trading jika keraguannya di atas',
+  'When Jev does not answer': 'Jika Jev tidak menjawab',
+
+  'Feed indicators to the model': 'Beri model masukan dari indikator',
+  'RSI, MACD, ADX and others. They did not help on two years of real EURUSD and GBPUSD prices, so this is off. The AI agent and Jev always use them.':
+    'RSI, MACD, ADX, dan lainnya. Pada harga asli EURUSD dan GBPUSD hasilnya tidak lebih baik, jadi ini dimatikan. Agent AI dan Jev selalu memakainya.',
+};

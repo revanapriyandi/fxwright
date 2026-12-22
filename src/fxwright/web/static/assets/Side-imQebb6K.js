@@ -1,0 +1,1 @@
+import{i as e}from"./names-B914VJmp.js";import{Ka as t}from"./index-BclJrGB6.js";var n=t(),r=({side:t})=>n.jsx(`span`,{className:t>0?`text-up`:`text-down`,children:e(t)});export{r as t};

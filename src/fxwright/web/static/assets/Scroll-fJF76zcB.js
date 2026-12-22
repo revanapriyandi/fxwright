@@ -1,0 +1,1 @@
+import{Ka as e,or as t}from"./index-BclJrGB6.js";var n=e(),r=({className:e,children:r})=>n.jsx(`div`,{tabIndex:0,className:t(`h-full overflow-auto p-3 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset`,e),children:r});export{r as t};

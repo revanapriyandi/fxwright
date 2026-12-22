@@ -1,0 +1,1 @@
+import{z as e}from"./index-BclJrGB6.js";var t=e(`30`,`fxwright-period`);export{t};
