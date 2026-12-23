@@ -30,6 +30,12 @@ const RULES: Rule[] = [
   [/^sell, chaos$/, 'sinyal jual saat pasar liar'],
   [/^spread eats (.+) of the stop$/, 'spread memakan $1 dari jarak stop'],
   [/^win chance (.+), break-even (.+)$/, 'peluang menang $1, titik impas $2'],
+  [
+    /^expected result (.+): it names a chance of (.+), its record makes that (.+), it takes (.+)$/,
+    'nilai harapan $1: AI menyebut peluang $2, menurut catatannya $3, yang dibutuhkan $4',
+  ],
+  [/^cannot work on (.+) bars$/, 'tidak bisa bekerja di bar $1'],
+  [/^clearly loses in (.+): (.+) a trade$/, 'jelas merugi di $1: $2 per transaksi'],
   [/^VIX (.+), calm$/, 'VIX $1, tenang'],
   [/^VIX (.+), half size$/, 'VIX $1, setengah ukuran'],
   [/^VIX (.+), markets in panic$/, 'VIX $1, pasar panik'],

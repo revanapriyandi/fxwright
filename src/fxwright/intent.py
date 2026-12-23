@@ -34,6 +34,7 @@ class Intent(NamedTuple):
     target: float  # 0: none
     share: float = 1.0  # of the usual risk
     reason: str = ""
+    chance: float = 0.0  # to reach the target before the stop, as the AI sees it
 
 
 def record(store: Store, since: float = 0) -> dict[str, Any]:

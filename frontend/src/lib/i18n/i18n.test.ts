@@ -61,4 +61,12 @@ describe('server messages', () => {
   ])('translates "%s"', (text, expected) => {
     expect(translateServer(text)).toMatch(expected);
   });
+
+  it('explain why a trade was not worth it', () => {
+    const text =
+      'expected result -0.12R: it names a chance of 45%, its record makes that 33%, it takes 37%';
+    expect(translateServer(text)).toBe(
+      'nilai harapan -0.12R: AI menyebut peluang 45%, menurut catatannya 33%, yang dibutuhkan 37%',
+    );
+  });
 });

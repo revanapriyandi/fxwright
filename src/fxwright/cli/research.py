@@ -9,7 +9,10 @@ from dataclasses import asdict
 from pathlib import Path
 
 from fxwright.backtest import run_backtest
+from fxwright.brain.again import compare
+from fxwright.brain.chance import CAUTION
 from fxwright.brain.learning import learn_all
+from fxwright.brain.mind import key_of
 from fxwright.charts import learning_chart
 from fxwright.cli.common import Add, load_data, open_history, open_store, print_models
 from fxwright.config import load_config
@@ -20,6 +23,8 @@ from fxwright.service import (
     load_models,
     save_models,
 )
+
+_FEW = 30
 
 
 def learn(args: argparse.Namespace) -> int:
@@ -59,6 +64,35 @@ def backtest(args: argparse.Namespace) -> int:
     return 0
 
 
+def decisions(args: argparse.Namespace) -> int:
+    """What became of the views of the AI and the strategies, and other rules for the AI."""
+    config = load_config(args.config)
+    store = open_store(config)
+    print("Written down as they happened, after the spread and before slippage:")
+    for agent in store.voters():
+        r = [v["r"] for v in store.views(agent) if v["r"] is not None and v["action"] != "wait"]
+        if r:
+            print(f"  {agent:<34} {_summary(r)}")
+    lead = next((m for m in config.team.members if m.role == "decide" and m.enabled), None)
+    claims = store.claims(key_of(lead)) if lead else []
+    print(f"\nThe AI's decisions again, under other rules. {len(claims)} of them named a chance.")
+    if len(claims) < _FEW:
+        print(f"  Too early: this starts to tell something from about {_FEW} on.")
+        return 0
+    print(f"  {'pause':<7}{'gate':<7}{'earlier':<34}the latest 30%, held back")
+    for outcome in compare(claims, CAUTION[config.mode]):
+        gate = "yes" if outcome.rules.has_gate else "no"
+        print(
+            f"  {outcome.rules.pause_hours:g} h    {gate:<7}{_summary(outcome.earlier):<34}"
+            f"{_summary(outcome.later)}"
+        )
+    return 0
+
+
+def _summary(r: list[float]) -> str:
+    return f"{len(r)} trades, {sum(r) / len(r):+.3f}R each" if r else "no trades"
+
+
 def import_bars(args: argparse.Namespace) -> int:
     config = load_config(args.config)
     count = open_history(config).import_csv(args.symbol, args.timeframe, args.file)
@@ -74,6 +108,7 @@ def register(add: Add) -> None:
     command.add_argument("--synthetic", action="store_true", help=text)
     command.add_argument("--json", action="store_true")
     command.add_argument("--balance", type=float, default=1000.0)
+    add("decisions", decisions, "what became of every view, and the AI's under other rules")
     command = add("import", import_bars, "add third-party bars (CSV, UTC) to the training archive")
     command.add_argument("symbol")
     command.add_argument("timeframe", choices=sorted(TIMEFRAMES))

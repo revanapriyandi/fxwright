@@ -21,7 +21,9 @@ own, and two members made of code.
 2. The program gathers the evidence and asks the mind. Trading continues meanwhile.
 3. The mind names a direction, a stop, a target and how much of the usual risk to use, with its
    reason, and prices at which it wants to be asked again. A later answer than half a bar is dropped.
-4. Second opinions and code check it: stop on the right side, spread below 15% of the stop and at most
+   It also names the chance that the target comes before the stop.
+4. Second opinions and code check it: worth more than its costs ([below](#is-it-worth-it)), stop on the
+   right side, spread below 15% of the stop and at most
    1.5 times the usual one, news plan, jumps, VIX, Jev.
 5. The risk rules set the size, and ask every limit again in the same moment as the order is sent.
 6. The prices that follow judge every agent, also when nothing was traded.
@@ -33,6 +35,31 @@ itself it calls the team instead. While the program is switched off, it does not
 
 Without an AI, or when you choose *Fixed rules decide*, the strategies trade by themselves as
 described in [brain.md](brain.md). No answer means no new trade; open positions keep their stop loss.
+
+## Is it worth it?
+
+Language models are too sure of themselves, so the chance they name is not taken at its word. A market
+nobody can predict reaches a target twice as far as the stop one time in three. Only what the mind
+names beyond that is a claim, and its record decides how much of a claim counts:
+
+    expected result = chance x target - (1 - chance) x stop - costs
+
+At zero or below, nothing opens. Every view is written down and judged by the prices that follow, also
+when nothing was traded, so the mind earns trust without risking money. The same idea named again
+while the first one is still open counts once. The mind sees how its chances held up.
+
+| | Before there is a record | What the record has to show |
+|---|---|---|
+| Demo | half of a claim counts | the best estimate |
+| Real money | nothing counts, so nothing opens | the same with 95% confidence |
+
+In a simulation of 300 ideas, a mind without any skill traded 76 times in demo and twice with real
+money. One that is right by half of what it claims traded 280 and 153 times. The record starts afresh
+when you change the model or the instructions of the decision maker. An order that you ask for in the
+chat, or place by hand, does not pass this gate: that decision is yours.
+
+`fxwright decisions` replays the recorded views with other pauses, with and without the gate, and shows
+the latest 30% apart. It asks no AI, so it says nothing about other prompts or models.
 
 ## How far it may go
 

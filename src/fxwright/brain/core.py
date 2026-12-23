@@ -99,8 +99,13 @@ def propose(
 
 
 class Brain:
-    def __init__(self, config: Config, advisors: list[Advisor] | None = None) -> None:
+    def __init__(
+        self, config: Config, advisors: list[Advisor] | None = None, needs_proof: bool = True
+    ) -> None:
+        """`needs_proof`: strategies without evidence do not trade, not even in a demo account.
+        Only a test on the past lets them, to see what they would have done."""
         self._config = config
+        self.needs_proof = needs_proof
         self._advisors = advisors or []
         self._models: dict[tuple[str, str], StrategyModel] = {}
         self._forecasters: dict[str, Forecaster] = {}
@@ -125,6 +130,41 @@ class Brain:
     def model(self, symbol: str, strategy: str) -> StrategyModel | None:
         return self._models.get((symbol, strategy))
 
+    def _proposal(
+        self,
+        name: str,
+        market: MarketConfig,
+        bars: Bars,
+        tick: Tick,
+        spec: SymbolSpec,
+        now: float,
+    ) -> tuple[Signal | None, list[str]]:
+        candidate, reason = propose(
+            self.strategy(market, name),
+            market,
+            bars,
+            tick,
+            spec,
+            now,
+            self._config.brain.max_spread_to_stop,
+        )
+        model = self.model(market.symbol, name)
+        if candidate is None or not model or not model.meta:
+            return candidate.signal if candidate else None, [reason]
+        meta = MetaFilter(**model.meta)
+        chance = meta.probability(candidate.features)
+        said = [reason, f"{name}: win chance {chance:.0%}, break-even {meta.threshold:.0%}"]
+        return candidate.signal if chance >= meta.threshold else None, said
+
+    def proposals(
+        self, market: MarketConfig, bars: Bars, tick: Tick, spec: SymbolSpec, now: float
+    ) -> list[Signal]:
+        """What every strategy would do now, proven or not."""
+        found = [
+            self._proposal(name, market, bars, tick, spec, now)[0] for name in market.strategies
+        ]
+        return [signal for signal in found if signal]
+
     def decide(
         self, market: MarketConfig, bars: Bars, tick: Tick, spec: SymbolSpec, now: float
     ) -> Decision:
@@ -132,27 +172,16 @@ class Brain:
         accepted: list[tuple[float, Signal]] = []
         for name in market.strategies:
             model = self.model(market.symbol, name)
-            if self._config.mode == "live":
-                if model is None or not model.qualified:
-                    reasons.append(f"{name}: edge not proven, not used on a live account")
-                    continue
-                if (market.symbol, name) in self.suspended:
-                    reasons.append(f"{name}: suspended after poor live results")
-                    continue
-            strategy = self.strategy(market, name)
-            candidate, reason = propose(
-                strategy, market, bars, tick, spec, now, self._config.brain.max_spread_to_stop
-            )
-            reasons.append(reason)
-            if candidate is None:
+            signal, said = self._proposal(name, market, bars, tick, spec, now)
+            if self.needs_proof and (model is None or not model.qualified):
+                reasons.append(f"{name}: edge not proven, only written down")
                 continue
-            if model and model.meta:
-                meta = MetaFilter(**model.meta)
-                chance = meta.probability(candidate.features)
-                reasons.append(f"{name}: win chance {chance:.0%}, break-even {meta.threshold:.0%}")
-                if chance < meta.threshold:
-                    continue
-            accepted.append((model.stats.get("mean_r", 0.0) if model else 0.0, candidate.signal))
+            if self.needs_proof and (market.symbol, name) in self.suspended:
+                reasons.append(f"{name}: suspended after poor live results")
+                continue
+            reasons += said
+            if signal:
+                accepted.append((model.stats.get("mean_r", 0.0) if model else 0.0, signal))
 
         if not accepted:
             return Decision(None, reasons=reasons)

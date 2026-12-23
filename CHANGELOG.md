@@ -30,6 +30,11 @@ forecaster, the evidence gate, global context, charts and unattended operation.
 - The AI forecaster learns from fourteen currency pairs at once and is the average of five models. They
   are judged together, week by week, and a market that clearly contradicts the others does not qualify.
 - Tests on the past pay the swap that the broker charges, and show results before and after costs.
+- The AI names a chance for every trade. The program corrects it by what became of earlier ones, and
+  opens only what is worth more than its costs. With real money the record has to prove it first.
+- Strategies without evidence no longer trade in demo accounts. Their proposals are written down and
+  judged instead. `fxwright decisions` shows all records, and the AI's under other rules.
+- One currency never carries more risk than a single trade may take.
 - A rule whose every setting lost money stays out, and `session_breakout` says that it cannot work on
   H4 bars or longer, where it never traded.
 - Fixed: money taken out during a loss could halt the bot without a reason.

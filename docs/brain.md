@@ -11,7 +11,7 @@ rules, and how every test on the past works.
 
 | Step | Question | Outcome when it fails |
 |---|---|---|
-| 1. Evidence | Has this strategy earned money on data it had not seen? | live: skipped, demo: allowed |
+| 1. Evidence | Has this strategy earned money on data it had not seen? | only written down, in demo too |
 | 2. Pattern | Does the strategy see its setup? | no trade |
 | 3. Regime | Trend, range or chaos: does it suit the strategy? | no trade |
 | 4. Cost | Is the spread below 15% of the stop distance? | no trade |
@@ -19,6 +19,10 @@ rules, and how every test on the past works.
 | 6. Agreement | Do strategies point the same way? | no trade |
 | 7. Advisors | News due? VIX extreme? Objection of an AI? | cancelled or half size |
 | 8. Risk | What volume keeps the loss within limits? | no trade |
+
+A strategy without evidence does not trade, not even in a demo account. What it would have done is
+written down at every bar and judged by the prices that follow, so it gathers a record for free.
+`fxwright decisions` shows these records.
 
 No step can enlarge a trade. Every decision and its reasons are stored; `fxwright status` shows them.
 

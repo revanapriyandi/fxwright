@@ -129,10 +129,14 @@ def test_refuses_an_account_of_the_wrong_kind(make_config: Callable[..., Config]
         engine.step()
 
 
-def test_halting_closes_positions_and_stops_trading(make_config: Callable[..., Config]) -> None:
+def test_halting_closes_positions_and_stops_trading(
+    make_config: Callable[..., Config], model: Callable[..., StrategyModel]
+) -> None:
     config = make_config()
     broker = SimBroker({"EURUSD": synthetic_market(3_000, trend=0.2)}, config.costs, 10_000)
-    engine = Engine(config, broker, Store(":memory:"), Brain(config), lambda _: None)
+    brain = Brain(config)
+    brain.load([model()])
+    engine = Engine(config, broker, Store(":memory:"), brain, lambda _: None)
     times = iter(broker.timeline())
     while not broker.positions():
         broker.set_time(next(times))

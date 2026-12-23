@@ -42,6 +42,7 @@ def buy(facts: dict[str, Any], share: float = 1) -> Verdict:
         stop=facts["ask"] - room,
         target=facts["ask"] + 2 * room,
         share=share,
+        chance=0.8,
         reason="All agree",
     )
 

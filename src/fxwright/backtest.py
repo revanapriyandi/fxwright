@@ -48,7 +48,11 @@ def run_backtest(
 ) -> BacktestReport:
     """Advisors stay out: there is no trustworthy history of news or LLM answers."""
     config = config.model_copy(update={"mode": "demo"})
-    broker, store, brain = SimBroker(data, config.costs, balance), Store(":memory:"), Brain(config)
+    broker, store, brain = (
+        SimBroker(data, config.costs, balance),
+        Store(":memory:"),
+        Brain(config, needs_proof=False),
+    )
     brain.load(models)
     brain.context = context or empty_table()
     engine = Engine(config, broker, store, brain, notify=lambda _: None)

@@ -36,7 +36,7 @@ def fill(config: Config, store: Store, days: int, say: Callable[[str], None] = p
     store.set("first_learned", clock[0])
 
     say(f"Trading {days} simulated days")
-    brain = Brain(config)
+    brain = Brain(config, needs_proof=False)
     brain.load(models)
     engine = Engine(config, broker, store, brain, notify=lambda _: None)
     for moment in [t for t in broker.timeline() if clock[0] < t <= end]:

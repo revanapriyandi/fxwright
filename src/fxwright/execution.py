@@ -11,7 +11,7 @@ from typing import Any
 from fxwright.brokers.base import Broker
 from fxwright.config import Config
 from fxwright.domain import Order, Position, SendResult, SendStatus, Signal, SymbolSpec, Tick
-from fxwright.risk import RiskGuard, Size, exposure, size_position
+from fxwright.risk import RiskGuard, Size, currency_room, exposure, size_position
 from fxwright.store import Store
 
 log = logging.getLogger(__name__)
@@ -45,7 +45,11 @@ def size_for(
 ) -> Size:
     """The volume that fits next to everything that is open, the owner's positions included."""
     spec, equity = broker.spec(signal.symbol), broker.account().equity
-    now = exposure([*broker.positions(), *broker.foreign()], broker.spec)
+    open_now = [*broker.positions(), *broker.foreign()]
+    now = exposure(open_now, broker.spec)
+    # One currency never carries more than the most that a single trade may risk.
+    most = equity * config.risk.max_risk_per_trade_pct / 100
+    per_currency = currency_room(signal.symbol, signal.side, open_now, broker.spec, most)
     worth = spec.money(price, 1.0)  # of one lot
     left = config.risk.max_leverage * equity - now.notional
     return size_position(
@@ -56,7 +60,7 @@ def size_for(
         config.risk,
         config.costs.commission_per_lot,
         scale=guard.scale,
-        room=max(equity * guard.most_open_risk_pct / 100 - now.risk, 0.0),
+        room=min(max(equity * guard.most_open_risk_pct / 100 - now.risk, 0.0), per_currency),
         most=max(left, 0.0) / worth if worth > 0 else math.inf,
     )
 

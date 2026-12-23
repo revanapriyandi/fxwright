@@ -16,6 +16,10 @@ from fxwright.store import Store
 _NEW_YORK = ZoneInfo("America/New_York")
 _UNPROTECTED = 0.03  # of the price: what a position without a stop is assumed to risk
 _LEAST_SCALE = 0.25
+_CURRENCIES = (
+    *("USD", "EUR", "GBP", "JPY", "CHF", "AUD", "NZD", "CAD", "SEK", "NOK", "DKK", "SGD"),
+    *("HKD", "CNH", "PLN", "HUF", "CZK", "TRY", "ZAR", "MXN", "XAU", "XAG", "XPT", "XPD"),
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -37,10 +41,44 @@ def exposure(positions: Iterable[Position], spec: Callable[[str], SymbolSpec]) -
     risk = notional = 0.0
     for p in positions:
         rules = spec(p.symbol)
-        distance = p.side * (p.open_price - p.sl) if p.sl else p.open_price * _UNPROTECTED
-        risk += rules.money(max(distance, 0.0), p.volume)
+        risk += _risk(p, rules)
         notional += rules.money(p.open_price, p.volume)
     return Exposure(risk, notional)
+
+
+def _risk(p: Position, rules: SymbolSpec) -> float:
+    distance = p.side * (p.open_price - p.sl) if p.sl else p.open_price * _UNPROTECTED
+    return rules.money(max(distance, 0.0), p.volume)
+
+
+def _legs(symbol: str) -> tuple[str, str] | None:
+    """What is bought and sold: EURUSD.m is euros against dollars."""
+    pair = symbol[:3].upper(), symbol[3:6].upper()
+    return pair if set(pair) <= set(_CURRENCIES) else None
+
+
+def currency_room(
+    symbol: str,
+    side: int,
+    positions: Iterable[Position],
+    spec: Callable[[str], SymbolSpec],
+    most: float,
+) -> float:
+    """How much more may be risked before one currency carries more than `most`.
+
+    Buying EURUSD and GBPUSD is one bet against the dollar in two parts. A position the other way
+    round makes room.
+    """
+    legs = _legs(symbol)
+    if legs is None:
+        return math.inf
+    net = dict.fromkeys(legs, 0.0)  # above zero: bought
+    for p in positions:
+        for currency, sign in zip(_legs(p.symbol) or (), (1, -1), strict=False):
+            if currency in net:
+                net[currency] += sign * p.side * _risk(p, spec(p.symbol))
+    bought, sold = legs if side > 0 else legs[::-1]
+    return max(min(most - net[bought], most + net[sold]), 0.0)
 
 
 def size_position(

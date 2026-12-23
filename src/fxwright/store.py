@@ -10,6 +10,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
+from fxwright.brain.chance import Claim
 from fxwright.brain.experience import Bet, Opinion
 from fxwright.domain import Order, Signal
 
@@ -42,7 +43,7 @@ CREATE INDEX IF NOT EXISTS thoughts_time ON thoughts(time);
 CREATE TABLE IF NOT EXISTS views (      -- what every agent would have done, and how it ended
     id INTEGER PRIMARY KEY, thought INTEGER NOT NULL, agent TEXT NOT NULL, time REAL NOT NULL,
     symbol TEXT NOT NULL, action TEXT NOT NULL, price REAL, stop REAL, target REAL, expires REAL,
-    r REAL
+    r REAL, chance REAL, settled REAL
 );
 CREATE INDEX IF NOT EXISTS views_open ON views(symbol) WHERE r IS NULL;
 CREATE TABLE IF NOT EXISTS incidents (
@@ -74,11 +75,15 @@ class Store:
 
     def _add_missing_columns(self) -> None:
         """Databases from before these columns existed get them now."""
-        known = {row["name"] for row in self._db.execute("PRAGMA table_info(orders)")}
-        for name in ("sl", "tp", "exit_price"):
-            if name not in known:
-                with contextlib.suppress(sqlite3.OperationalError):  # another process was faster
-                    self._db.execute(f"ALTER TABLE orders ADD COLUMN {name} REAL")
+        added = {"orders": ("sl", "tp", "exit_price"), "views": ("chance", "settled")}
+        for table, names in added.items():
+            known = {row["name"] for row in self._db.execute(f"PRAGMA table_info({table})")}
+            for name in names:
+                if name not in known:
+                    with contextlib.suppress(
+                        sqlite3.OperationalError
+                    ):  # another process was faster
+                        self._db.execute(f"ALTER TABLE {table} ADD COLUMN {name} REAL")
 
     def close(self) -> None:
         self._db.close()
@@ -224,14 +229,16 @@ class Store:
             body = json.dumps({**found["body"], **fields}, ensure_ascii=False)
             self._db.execute("UPDATE thoughts SET body=? WHERE id=?", (body, id))
 
-    def log_view(self, thought: int, agent: str, symbol: str, action: str, bet: Bet) -> None:
+    def log_view(
+        self, thought: int, agent: str, symbol: str, action: str, bet: Bet, chance: float = 0
+    ) -> None:
         is_trade = action in ("buy", "sell")
         self._db.execute(
             "INSERT INTO views(thought, agent, time, symbol, action, price, stop, target, expires, "
-            "r) VALUES(?,?,?,?,?,?,?,?,?,?)",
+            "r, chance) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
             (
                 *(thought, agent, bet.opened, symbol, action, bet.price, bet.stop, bet.target),
-                *(bet.expires, None if is_trade else 0.0),
+                *(bet.expires, None if is_trade else 0.0, chance or None),
             ),
         )
 
@@ -248,8 +255,27 @@ class Store:
             for row in rows.fetchall()
         ]
 
-    def settle_view(self, id: int, r: float) -> None:
-        self._db.execute("UPDATE views SET r=? WHERE id=?", (r, id))
+    def settle_view(self, id: int, r: float, now: float) -> None:
+        self._db.execute("UPDATE views SET r=?, settled=? WHERE id=?", (r, now, id))
+
+    def claims(self, agent: str) -> list[Claim]:
+        """The settled views of an agent that named a chance."""
+        rows = self._db.execute(
+            "SELECT * FROM views WHERE agent=? AND r IS NOT NULL AND chance>0 AND price!=stop "
+            "AND target!=price ORDER BY time, id",
+            (agent,),
+        )
+        return [
+            Claim(
+                row["symbol"],
+                row["time"],
+                row["settled"] or row["expires"],
+                row["chance"],
+                abs(row["target"] - row["price"]) / abs(row["price"] - row["stop"]),
+                row["r"],
+            )
+            for row in rows
+        ]
 
     def views(self, agent: str = "", since: float = 0, thought: int = 0) -> list[sqlite3.Row]:
         return self._db.execute(
@@ -257,6 +283,11 @@ class Store:
             "ORDER BY time, id",
             (agent, since, thought),
         ).fetchall()
+
+    def voters(self) -> list[str]:
+        """Everybody whose views were written down: agents, strategies, positions closed early."""
+        rows = self._db.execute("SELECT DISTINCT agent FROM views ORDER BY agent")
+        return [str(row["agent"]) for row in rows]
 
     def log_incident(self, now: float, kind: str, symbol: str, what: str, did: str) -> None:
         self._db.execute("INSERT INTO incidents VALUES(?,?,?,?,?)", (now, kind, symbol, what, did))

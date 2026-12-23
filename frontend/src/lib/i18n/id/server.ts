@@ -44,8 +44,13 @@ export const FIXED: Partial<Record<string, string>> = {
   'not enough history': 'riwayat harga belum cukup',
   'last bar is stale': 'bar terakhir sudah basi',
   'stop or target too close': 'stop atau target terlalu dekat',
-  'edge not proven, not used on a live account':
-    'belum terbukti, tidak dipakai di akun riil',
+  'edge not proven, only written down': 'belum terbukti, hanya dicatat',
+  'the AI named no target, or no chance to reach it':
+    'AI tidak menyebut target atau peluang mencapainya',
+  'no choice of parameters made money in the past':
+    'tidak ada pilihan pengaturan yang untung di masa lalu',
+  'the open positions leave no room for more risk':
+    'posisi yang terbuka tidak menyisakan ruang untuk risiko baru',
   'suspended after poor live results': 'dijeda karena hasil nyatanya buruk',
   'strategies disagree': 'strategi tidak sepakat',
   clear: 'aman',

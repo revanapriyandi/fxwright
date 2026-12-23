@@ -1,0 +1,1 @@
+import{Gi as e,Ki as t,Xi as n,go as r}from"./index-DGtrvc9i.js";var i=t=>e(`article?link=${encodeURIComponent(t)}`),a=e=>r({queryKey:[`article`,e],queryFn:()=>i(e),staleTime:1/0,retry:!1}),o=(e,i)=>r({queryKey:[`summary`,e,n],queryFn:()=>t(`article/summary`,{link:e,language:n}),staleTime:1/0,refetchOnWindowFocus:!1,retry:!1,enabled:i});export{a as n,o as r,i as t};

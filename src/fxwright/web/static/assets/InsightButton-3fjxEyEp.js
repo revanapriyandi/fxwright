@@ -1,0 +1,1 @@
+import{Qi as e,dt as t,ei as n,ht as r,un as i,yo as a}from"./index-DGtrvc9i.js";var o=a();function s({title:a,about:s}){let c=r();return o.jsxs(i,{variant:`outline`,size:`sm`,onClick:()=>c({title:a,body:o.jsx(t,{about:s(),isOpen:!0})}),children:[o.jsx(n,{}),` `,e(`Explain`)]})}export{s as t};

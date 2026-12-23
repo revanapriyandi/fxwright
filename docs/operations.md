@@ -47,12 +47,13 @@ What needs you: a drawdown halt, a changed password, and an expired account.
 
 1. Let it run on demo for weeks, not days.
 2. With the AI in the lead, look at its record under *Experience*: at least 50 trades, and a mean
-   above zero. With fixed rules, `fxwright status` must show qualified strategies; in live mode,
-   unproven ones never trade.
+   above zero. With fixed rules, `fxwright status` must show qualified strategies, because unproven
+   ones never trade.
 3. Compare demo results with the learning chart. If demo is clearly worse, raise the values under
    `costs` to what you actually pay and learn again.
 4. Use a separate folder for the live bot, set `mode: live` and `accept_live_risk: true`, and start
-   with money you can lose entirely.
+   with money you can lose entirely. In a new folder the AI starts without a record, so it only
+   writes down its views until they [prove themselves](ai.md#is-it-worth-it). That can take months.
 
 ## Longer history
 

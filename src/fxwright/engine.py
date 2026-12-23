@@ -14,7 +14,16 @@ from fxwright.brain.news_plan import fresh_release, supporters
 from fxwright.brain.talk import for_decision
 from fxwright.brokers.base import Broker
 from fxwright.config import Config, MarketConfig
-from fxwright.domain import TIMEFRAMES, Account, Bars, Decision, FatalError, Position, Tick
+from fxwright.domain import (
+    TIMEFRAMES,
+    Account,
+    Bars,
+    Decision,
+    FatalError,
+    Position,
+    Signal,
+    Tick,
+)
 from fxwright.duty import Duty
 from fxwright.execution import Executor, Notify, blocks, size_for
 from fxwright.intent import (
@@ -29,7 +38,7 @@ from fxwright.intent import (
 from fxwright.lessons import recall
 from fxwright.risk import RiskGuard, weekend_near
 from fxwright.store import Store
-from fxwright.team import HOLD_BARS, Team
+from fxwright.team import HOLD_BARS, STRATEGY_VIEW, Team
 from fxwright.watch import Watch
 
 log = logging.getLogger(__name__)
@@ -204,6 +213,8 @@ class Engine:
             return  # same bar, retried on the next step
         self._last_bar[market.symbol] = bar_time
         self._settle(market, bars)
+        if self.brain.needs_proof:
+            self._write_proposals(market, bars, tick, now)
         if self._mind:
             self._think(self._mind, market, bars, tick, account, now)
             if not self.team.is_benched:
@@ -250,16 +261,16 @@ class Engine:
         signal = decision.considered
         if signal is None or not decision.opinions:
             return
-        price = tick.ask if signal.side > 0 else tick.bid
-        bet = Bet(
-            side=signal.side,
-            price=price,
-            stop=price - signal.side * signal.stop_distance,
-            target=price + signal.side * (signal.target_distance or 100 * signal.stop_distance),
-            opened=now,
-            expires=now + (signal.max_hold_bars or HOLD_BARS) * TIMEFRAMES[market.timeframe],
-        )
+        bet = _bet(signal, market, tick, now)
         self.store.log_opinions(market.symbol, signal.strategy, bet, decision.opinions)
+
+    def _write_proposals(self, market: MarketConfig, bars: Bars, tick: Tick, now: float) -> None:
+        """Strategies gather a record from now on without risking anything."""
+        spec = self.broker.spec(market.symbol)
+        for signal in self.brain.proposals(market, bars, tick, spec, now):
+            word = "buy" if signal.side > 0 else "sell"
+            name = f"{STRATEGY_VIEW}{signal.strategy}"
+            self.store.log_view(0, name, market.symbol, word, _bet(signal, market, tick, now))
 
     def _settle(self, market: MarketConfig, bars: Bars) -> None:
         """See how earlier opinions turned out, also about trades that were cancelled."""
@@ -272,7 +283,8 @@ class Engine:
         for id, bet in self.store.open_views(market.symbol):
             r = outcome(bet, bars, TIMEFRAMES[market.timeframe])
             if r is not None:
-                self.store.settle_view(id, r)
+                closed = float(bars.time[-1]) + TIMEFRAMES[market.timeframe]
+                self.store.settle_view(id, r, closed)
         if self._mind:
             self.team.judge_lead(self.broker.now())
         if is_new:
@@ -330,6 +342,7 @@ class Engine:
             },
             "experience": {
                 "record": record(self.store),
+                "chances": self.team.chances(),
                 "lessons": recall(self.store, symbol, STRATEGY),
             },
         }
@@ -448,7 +461,9 @@ class Engine:
             )
             return "no trade"
         share = verdict.share * self.team.share
-        want = Intent(answer.symbol, side, verdict.stop, verdict.target, share, verdict.reason)
+        want = Intent(
+            answer.symbol, side, verdict.stop, verdict.target, share, verdict.reason, verdict.chance
+        )
         return self._open(want, market, bars, tick, reasons, may, self.team.second_opinions(answer))
 
     def _open(
@@ -476,7 +491,9 @@ class Engine:
             multiplier *= opinion.multiplier if counts else 1.0
         said = [*decision.opinions, *(opinion for opinion, _ in others)]
         self._remember(market, Decision(None, considered=signal, opinions=said), tick, now)
-        if multiplier == 0:
+        value, how = self.team.worth(want.chance, signal, spec)
+        reasons.append(how)
+        if multiplier == 0 or value <= 0:
             return "no trade"
         share = min(max(want.share, LEAST_SHARE), 1.0) * multiplier
         size = size_for(self.config, self.broker, self.guard, signal, share, tick.ask)
@@ -530,6 +547,18 @@ class Engine:
         )
         self.store.log_decision(now, market.symbol, result, decision.reasons)
         return result
+
+
+def _bet(signal: Signal, market: MarketConfig, tick: Tick, now: float) -> Bet:
+    price = tick.ask if signal.side > 0 else tick.bid
+    return Bet(
+        side=signal.side,
+        price=price,
+        stop=price - signal.side * signal.stop_distance,
+        target=price + signal.side * (signal.target_distance or 100 * signal.stop_distance),
+        opened=now,
+        expires=now + (signal.max_hold_bars or HOLD_BARS) * TIMEFRAMES[market.timeframe],
+    )
 
 
 def _describe(position: Position, now: float) -> dict[str, object]:

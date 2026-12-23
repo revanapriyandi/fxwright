@@ -8,17 +8,19 @@ from __future__ import annotations
 
 from typing import Any
 
+from fxwright.brain.chance import CAUTION, corrected, expected, running_cost, separate, trust
 from fxwright.brain.core import Brain
 from fxwright.brain.experience import Bet, Opinion
 from fxwright.brain.graph import problems
 from fxwright.brain.mind import Answer, key_of
 from fxwright.config import Config
-from fxwright.domain import TIMEFRAMES, Position, Tick
+from fxwright.domain import TIMEFRAMES, Position, Signal, SymbolSpec, Tick
 from fxwright.execution import Notify
 from fxwright.intent import record
 from fxwright.store import Store
 
 HOLD_BARS = 120  # after so many bars a view is settled at the price of that moment
+STRATEGY_VIEW = "strategy:"  # what a strategy would have done, before its name
 KEPT = "kept"  # what became of a position that was closed early, had it been kept
 _BENCH = "bench"
 _BACK_AFTER = 20  # views that have to be good on the whole
@@ -74,6 +76,34 @@ class Team:
         back = self._bench()["back"]
         is_new = back and record(self._store, back)["trades"] < _CAREFUL_TRADES
         return _CAREFUL_SHARE if is_new else 1.0
+
+    def worth(self, chance: float, signal: Signal, spec: SymbolSpec) -> tuple[float, str]:
+        """What the trade earns on average in multiples of its risk, and how that was found."""
+        if not chance or not signal.target_distance:
+            return 0.0, "the AI named no target, or no chance to reach it"
+        reward = signal.target_distance / signal.stop_distance
+        cost = running_cost(signal, spec, self._config.costs)
+        likely = corrected(chance, reward, self._trust())
+        value, needed = expected(likely, reward, cost), (1 + cost) / (1 + reward)
+        return value, (
+            f"expected result {value:+.2f}R: it names a chance of {chance:.0%}, its record makes "
+            f"that {likely:.0%}, it takes {needed:.0%}"
+        )
+
+    def _trust(self) -> float:
+        return trust(self._store.claims(self._lead), CAUTION[self._config.mode])
+
+    def chances(self) -> dict[str, Any]:
+        """For the AI itself: how the chances it named held up."""
+        judged = separate(self._store.claims(self._lead))
+        if not judged:
+            return {"judged": 0}
+        return {
+            "judged": len(judged),
+            "named_on_average": round(sum(c.chance for c in judged) / len(judged), 2),
+            "came_true": round(sum((c.r + 1) / (1 + c.reward) for c in judged) / len(judged), 2),
+            "part_of_a_claim_that_counts": round(self._trust(), 2),
+        }
 
     # --- the others ---
     def second_opinions(self, answer: Answer) -> list[tuple[Opinion, bool]]:
@@ -133,8 +163,9 @@ class Team:
             price = tick.ask if side >= 0 else tick.bid
             is_sound = side * (price - stop) > 0 and side * (target - price) > 0
             bet = Bet(side, price, stop, target, now, expires)
+            word = action if side and is_sound else "wait"
             self._store.log_view(
-                id, one.key, answer.symbol, action if side and is_sound else "wait", bet
+                id, one.key, answer.symbol, word, bet, one.answer.get("chance", 0) if side else 0
             )
 
 

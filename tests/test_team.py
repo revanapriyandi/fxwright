@@ -35,6 +35,7 @@ def trade(facts: dict[str, Any], action: str = "buy", reason: str = "All agree")
         stop=price - side * room,
         target=price + 2 * side * room,
         share=1,
+        chance=0.8,
         reason=reason,
     )
 
@@ -348,7 +349,7 @@ def test_a_losing_ai_rests_and_returns_by_itself(make_config: Callable[..., Conf
     for i in range(20):
         store.log_view(0, key, "X", "buy", Bet(1, 1.0, 0.9, 1.2, 200.0 + i, 300.0))
     for id, _ in store.open_views("X"):
-        store.settle_view(id, 0.5)
+        store.settle_view(id, 0.5, 300.0)
     lead.judge_lead(400.0)
     assert not lead.is_benched
     store.recent_r = lambda *args: []  # type: ignore[method-assign]

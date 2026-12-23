@@ -1,0 +1,1 @@
+import{ot as e}from"./index-DGtrvc9i.js";var t=e(`30`,`fxwright-period`);export{t};

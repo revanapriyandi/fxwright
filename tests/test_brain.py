@@ -220,22 +220,21 @@ def decide(config: Config, models: list[StrategyModel], *advice: float) -> Decis
     return decision
 
 
-def test_live_mode_refuses_unproven_strategies(
+def test_strategies_without_proof_never_trade(
     make_config: Callable[..., Config], model: Callable[..., StrategyModel]
 ) -> None:
-    live = make_config(mode="live", accept_live_risk=True)
-    assert decide(live, []).signal is None
-    assert decide(live, [model(qualified=False)]).signal is None
-    assert decide(live, [model()]).signal is not None
-    assert decide(make_config(), []).signal is not None  # demo gathers experience
+    for config in (make_config(mode="live", accept_live_risk=True), make_config()):
+        assert decide(config, []).signal is None
+        assert decide(config, [model(qualified=False)]).signal is None
+        assert decide(config, [model()]).signal is not None
 
 
 def test_advisors_can_veto_and_shrink_but_never_enlarge(
-    make_config: Callable[..., Config],
+    make_config: Callable[..., Config], model: Callable[..., StrategyModel]
 ) -> None:
-    assert decide(make_config(), [], 3.0).multiplier == 1.0
-    assert decide(make_config(), [], 0.5, 0.5).multiplier == 0.25
-    vetoed = decide(make_config(), [], 0.0)
+    assert decide(make_config(), [model()], 3.0).multiplier == 1.0
+    assert decide(make_config(), [model()], 0.5, 0.5).multiplier == 0.25
+    vetoed = decide(make_config(), [model()], 0.0)
     assert vetoed.signal is None
     assert "advisor" in vetoed.reasons
 

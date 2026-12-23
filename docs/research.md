@@ -50,8 +50,8 @@ each trade and for the day after two losses. Those two numbers are unproven. Set
 
 | Rule | In FXWright | Basis |
 |---|---|---|
-| R20 | The risk per trade is small and fixed. The AI can only use less of it | [KalshiBench 2025](https://arxiv.org/pdf/2512.16030) |
-| R21 | A cap on the worth of everything open, ten times the equity. Two pairs that share a currency are not yet added up as one bet | [Heimer and Simsek 2019](https://www.nber.org/papers/w24176); ten is unproven |
+| R20 | The risk per trade is small and fixed. The AI can only use less of it, and the chance it names is corrected by its own record. How fast is our own choice, tested by simulation | [KalshiBench 2025](https://arxiv.org/pdf/2512.16030) |
+| R21 | A cap on the worth of everything open, ten times the equity. One currency never carries more than a single trade may risk, so buying EURUSD and GBPUSD counts as one bet against the dollar | [Heimer and Simsek 2019](https://www.nber.org/papers/w24176); ten is unproven |
 | R22 | The size shrinks from half of the drawdown limit on, and recovers once half of the loss is back | [Van Hemert 2020](https://people.duke.edu/~charvey/Research/Published_Papers/P147_Drawdowns.pdf), as protection; it also lowers the average return |
 | R23 | An AI or a strategy that clearly loses thinks along without trading, and returns when its views are good again | [Qu 2026](https://arxiv.org/html/2609.27051v1) |
 | R24 | A retrained model replaces a proven one only when it did at least as well on unseen prices, or after 90 days | weak: [Vlok 2024](https://scholar.sun.ac.za/bitstreams/ed40609d-a018-4424-834a-e94a6b64a820/download) |
