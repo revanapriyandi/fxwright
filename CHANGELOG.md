@@ -52,6 +52,8 @@ forecaster, the evidence gate, global context, charts and unattended operation.
 - Every AI shows what it has left, as far as its provider tells. When the first one is used up, the next
   one steps in until exactly the moment it is back, is asked for what matters only, and keeps a record of
   its own.
+- A server of your own, such as one that shares several accounts, shows what they have left, and the same
+  model through it keeps its record.
 - Fixed: Codex without credits was asked again every two minutes instead of when its limit starts again.
 - Tools: tested ideas, costs, busy hours, currencies, what luck can do, other rules, AI limits, export.
 - MetaTrader 5 in the menu: the terminal of a server, live in the browser, or the window on this computer.

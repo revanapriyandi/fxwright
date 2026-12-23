@@ -9,6 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from fxwright.ai import PROVIDERS, Keys, Quota, health_of, quota_of
+from fxwright.ai.providers import name_of
 from fxwright.config import AIConnection, Config
 from fxwright.domain import FatalError
 
@@ -72,7 +73,7 @@ def _row(
     return {
         **one.model_dump(include={"provider", "account", "model", "light", "enabled"}),
         "id": one.id,
-        "name": provider.name,
+        "name": name_of(one.provider, one.url),
         "console": provider.console,
         "quota": shown,
         "tells": quota is not None or bool(problem),

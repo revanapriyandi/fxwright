@@ -30,7 +30,9 @@ class OpenModel:
         model: str,
         timeout: float,
         send: Callable[[str, Any, str, float], Any] = post_json,
+        extra: dict[str, Any] | None = None,
     ) -> None:
+        self._extra = extra or {}  # sent along with every question
         self._id, self._name, self._url, self._key = id, name, url.rstrip("/"), key
         self._model, self._timeout, self._send = model, timeout, send
 
@@ -117,7 +119,7 @@ class OpenModel:
             try:
                 answer = self._send(
                     f"{self._url}/chat/completions",
-                    {"model": self._model, **body},
+                    {"model": self._model, **self._extra, **body},
                     self._key,
                     self._timeout,
                 )
@@ -143,6 +145,7 @@ def list_models(name: str, url: str, key: str) -> list[dict[str, Any]]:
 
 
 def explain(name: str, error: urllib.error.HTTPError) -> Problem:
+    inner: Any = None
     try:
         body = json.loads(error.read(20_000))
         inner = (body[0] if isinstance(body, list) else body)["error"]
@@ -150,7 +153,7 @@ def explain(name: str, error: urllib.error.HTTPError) -> Problem:
     except (OSError, ValueError, KeyError, IndexError, TypeError):
         text = ""
     if error.code in (402, 429) or "quota" in text.lower():
-        return Problem(f"The limit of {name} is used up.", "limit", _wait(error))
+        return Problem(f"The limit of {name} is used up.", "limit", _wait(error, inner))
     if error.code in (401, 403):
         return Problem(f"{name} refused the key.", "access")
     kind: Any = "request" if error.code in (400, 404, 422) else "down"
@@ -158,11 +161,19 @@ def explain(name: str, error: urllib.error.HTTPError) -> Problem:
     return Problem(shown, kind)
 
 
-def _wait(error: urllib.error.HTTPError) -> float | None:
-    try:
-        return float(error.headers["Retry-After"])
-    except (TypeError, ValueError):
-        return None
+def _wait(error: urllib.error.HTTPError, told: Any) -> float | None:
+    """How long the limit lasts, as far as the answer tells."""
+    told = told if isinstance(told, dict) else {}
+    for value, start in (
+        (told.get("resets_in_seconds"), 0.0),
+        (told.get("resets_at"), time.time()),
+        (error.headers["Retry-After"] if error.headers else None, 0.0),
+    ):
+        try:
+            return max(float(value or "") - start, 0.0)
+        except (TypeError, ValueError):
+            continue
+    return None
 
 
 def _is_refused(choice: Any) -> bool:

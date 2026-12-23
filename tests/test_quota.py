@@ -2,21 +2,26 @@
 
 from __future__ import annotations
 
+import io
+import json
 import sys
 import time
+import urllib.error
 from collections.abc import Callable
+from email.message import Message
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from fxwright.ai import Keys, Problem, claude_code_model, codex_model, quota
+from fxwright.ai import Keys, Problem, called, claude_code_model, codex_model, quota
 from fxwright.ai.codex_model import CodexModel
 from fxwright.ai.model import Window
+from fxwright.ai.open_model import explain
 from fxwright.ai.program import converse
 from fxwright.ai.router import Candidate, Health, Router
 from fxwright.brain.experience import Bet
-from fxwright.brain.mind import Verdict, key_of
+from fxwright.brain.mind import Said, Verdict, key_of
 from fxwright.config import AIConnection, Config
 from fxwright.team import leans
 from tests.test_ai import Fake, Shape
@@ -246,3 +251,102 @@ def test_the_card_shows_each_reserve_with_its_own_record(world: World) -> None:
     member = overview(world.engine.config, world.store)["members"][0]
     assert [one["name"] for one in member["reserves"]] == ["claude-1-y"]
     assert member["reserves"][0]["leans"]["judged"] + member["leans"]["judged"] > 0
+
+
+# --- a server of the owner, such as one that shares several accounts ---
+OWN = AIConnection(provider="custom", model="gpt-6.3-astra", url="https://ai.example.com/v1")
+
+
+def limit(window: str, used: int, most: int = 200, resets: str = "2026-12-28T07:00:00Z") -> Any:
+    return {
+        "limit_type": "credits",
+        "limit_window": window,
+        "max_value": most,
+        "current_value": used,
+        "remaining_value": most - used,
+        "reset_at": resets,
+    }
+
+
+def test_a_server_of_ones_own_may_tell_what_its_accounts_have_left(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    asked: list[Any] = []
+    told: Any = {"limits": [limit("5h", 200), limit("7d", 50)], "upstream_limits": []}
+
+    def fetch(url: str, key: str, timeout: float) -> Any:
+        asked.append((url, key))
+        if isinstance(told, Exception):
+            raise told
+        return told
+
+    monkeypatch.setattr(quota, "fetch_json", fetch)
+    keys = Keys(lambda _: "k", tmp_path)
+    found = quota.quota_of(OWN, keys)
+    assert asked == [("https://ai.example.com/v1/usage", "k")]
+    assert found is not None
+    assert found.windows == (Window(300, 100, 1_798_441_200), Window(10080, 25, 1_798_441_200))
+    assert found.is_used_up
+    assert found.back == 1_798_441_200
+    # The key may have a limit of its own. The one that ends first is what counts.
+    told = {"limits": [limit("7d", 180)], "upstream_limits": [limit("5h", 0), limit("7d", 50)]}
+    found = quota.quota_of(OWN, keys)
+    assert found is not None
+    assert [(w.minutes, w.used) for w in found.windows] == [(300, 0), (10080, 90)]
+    # LM Studio and others know nothing of the kind. That is no trouble.
+    told = urllib.error.HTTPError("u", 404, "", None, None)  # type: ignore[arg-type]
+    assert quota.quota_of(OWN, keys) is None
+    told = {"anything": 1}
+    assert quota.quota_of(OWN, keys) is None
+    told = urllib.error.HTTPError("u", 401, "", None, None)  # type: ignore[arg-type]
+    with pytest.raises(Problem, match=r"ai\.example\.com refused the key"):
+        quota.quota_of(OWN, keys)
+
+
+def test_a_server_of_ones_own_is_called_by_its_name(tmp_path: Path) -> None:
+    config = Config.model_validate(
+        {
+            "markets": [{"symbol": "EURUSD", "strategies": ["trend_breakout"]}],
+            "ai": {"connections": [OWN.model_dump()]},
+        }
+    )
+    assert called(config, OWN.id) == "ai.example.com gpt-6.3-astra"
+
+
+def test_it_thinks_as_briefly_as_codex_does(tmp_path: Path) -> None:
+    sent: list[Any] = []
+
+    def send(url: str, body: Any, key: str, timeout: float) -> Any:
+        sent.append(body)
+        return {"choices": [{"message": {"content": '{"word": "yes"}'}}]}
+
+    for model in ("gpt-6.3-astra", "llama-4"):
+        one = Keys(lambda _: "k", tmp_path).connect(OWN.model_copy(update={"model": model}))
+        one._send = send  # type: ignore[attr-defined]
+        one.fill("s", "t", Shape)
+    assert sent[0]["reasoning_effort"] == "low"
+    assert "reasoning_effort" not in sent[1]  # not every server accepts what it does not know
+
+
+def test_the_end_of_a_limit_is_read_from_the_answer() -> None:
+    def error(**more: Any) -> urllib.error.HTTPError:
+        body = io.BytesIO(json.dumps({"error": {"message": "usage limit", **more}}).encode())
+        return urllib.error.HTTPError("u", 429, "", Message(), body)
+
+    assert explain("x", error(resets_in_seconds=600)).wait == 600
+    wait = explain("x", error(resets_at=time.time() + 900)).wait
+    assert wait is not None
+    assert 890 < wait <= 900
+    assert explain("x", error()).wait is None
+
+
+def test_the_same_model_through_another_account_is_the_same_mind(world: World) -> None:
+    team_ = world.engine.team
+
+    def said(by: str) -> Said:
+        return Said("d", "decider:ab", "D", "decide", {}, "", 1.0, by, "codex-1-gpt-6")
+
+    assert team_.record_of(said("codex-1-gpt-6")) == "decider:ab"
+    assert team_.record_of(said("custom-1-gpt-6")) == "decider:ab"
+    assert team_.record_of(said("codex-2-gpt-6")) == "decider:ab"
+    assert team_.record_of(said("claude-1-sonnet")) == "decider:ab@claude-1-sonnet"

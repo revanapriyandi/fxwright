@@ -136,6 +136,11 @@ A used up AI rests exactly until its provider says it is back. Until then:
   chances are corrected by its own past
 - the change is written down under *Agents > Unexpected*, and so is the return
 
+**Several accounts behind one address.** *Your own server* takes any address in the format of OpenAI, such
+as `https://ai.example.com/v1` with a key. One that shares accounts and tells at `/usage` what they have
+left, such as codex-lb, shows it here like the others. The same model through another account keeps its
+record, because it is the same mind.
+
 With one connection nobody takes over, and nothing opens until it is back. The page offers another account
 that is signed in on this computer already.
 

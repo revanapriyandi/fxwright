@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,4 +73,11 @@ _ALL = (
     ),
     Provider("custom", "Custom", key="CUSTOM_AI_API_KEY"),  # its address is a setting
 )
+
+
+def name_of(provider: str, url: str = "") -> str:
+    """A server of the owner is called by its address."""
+    return urlsplit(url).hostname or PROVIDERS[provider].name
+
+
 PROVIDERS: dict[str, Provider] = {provider.id: provider for provider in _ALL}

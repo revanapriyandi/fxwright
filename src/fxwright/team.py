@@ -38,6 +38,11 @@ _BACK_AFTER = 20  # views that have to be good on the whole
 _CAREFUL_TRADES, _CAREFUL_SHARE = 10, 0.5  # after it is back
 
 
+def _model_of(connection: str) -> str:
+    """The id of a connection is provider, account and model: codex-1-gpt-6."""
+    return connection.split("-", 2)[-1]
+
+
 def voice_of(key: str) -> str:
     return f"agent:{key}"
 
@@ -162,7 +167,8 @@ class Team:
         """The key of the record that this answer goes into.
 
         When another AI steps in, it is another mind: its answers must not change what is known
-        about the first one. Whoever answered first under a key owns the plain record.
+        about the first one. Whoever answered first under a key owns the plain record. The same
+        model through another account or server is the same mind.
         """
         if not one.by:
             return one.key
@@ -170,7 +176,8 @@ class Team:
         if one.key not in owners:
             owners[one.key] = one.first or one.by
             self._store.set(_OWNERS, owners)
-        return one.key if owners[one.key] == one.by else f"{one.key}{RESERVE}{one.by}"
+        is_same = _model_of(owners[one.key]) == _model_of(one.by)
+        return one.key if is_same else f"{one.key}{RESERVE}{one.by}"
 
     def lead_record(self, answer: Answer) -> str:
         lead = next((one for one in answer.said if one.role == "decide"), None)

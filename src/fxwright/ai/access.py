@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import socket
 import time
 from collections.abc import Callable
@@ -16,7 +17,7 @@ from fxwright.ai.claude_model import ClaudeModel
 from fxwright.ai.codex_model import CodexModel
 from fxwright.ai.model import Model, Problem, Task
 from fxwright.ai.open_model import OpenModel, list_models
-from fxwright.ai.providers import PROVIDERS
+from fxwright.ai.providers import PROVIDERS, name_of
 from fxwright.ai.router import Candidate, Health, Router
 from fxwright.config import AIConfig, AIConnection, Config
 from fxwright.domain import FatalError
@@ -24,6 +25,7 @@ from fxwright.domain import FatalError
 Secret = Callable[[str], str | None]
 _FRESH = 600.0
 MOST_ACCOUNTS = 9
+_THINKS = re.compile(r"gpt-([5-9]|\d\d)|o\d")
 
 
 class Keys:
@@ -75,7 +77,12 @@ class Keys:
             return ClaudeModel(one.id, one.model, claude.client(key, timeout))
         if one.provider == "codex":
             return CodexModel(one.id, one.model, timeout, self.codex_home(one.account))
-        return OpenModel(one.id, provider.name, provider.url or one.url, key, one.model, timeout)
+        name, url = name_of(one.provider, one.url), provider.url or one.url
+        # The decisions do not get better with long thinking, only later and dearer. Codex is asked
+        # in the same way.
+        is_brief = one.provider == "custom" and _THINKS.match(one.model)
+        extra = {"reasoning_effort": "low"} if is_brief else {}
+        return OpenModel(one.id, name, url, key, one.model, timeout, extra=extra)
 
 
 def health_of(config: Config) -> Health:
@@ -85,7 +92,7 @@ def health_of(config: Config) -> Health:
 def called(config: Config, id: str) -> str:
     """A connection in words, such as Codex gpt-6."""
     one = next((way for way in config.ai.connections if way.id == id), None)
-    return f"{PROVIDERS[one.provider].name} {one.model}" if one else id
+    return f"{name_of(one.provider, one.url)} {one.model}" if one else id
 
 
 def preferring(config: Config, id: str) -> Config:
@@ -155,7 +162,7 @@ class Catalog:
         elif one.provider == "codex":
             rows = codex_model.models(keys.codex_home(one.account), refresh=True)
         else:
-            rows = list_models(provider.name, address, key)
+            rows = list_models(name_of(one.provider, one.url), address, key)
         found = [row for raw in rows if (row := _describe(raw))]
         self._kept[(address, key)] = (time.monotonic(), found)
         return found
