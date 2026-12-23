@@ -1,1 +1,0 @@
-import{Zi as e}from"./index-DygwCOF_.js";var t=[[`7`,e(`7 days`)],[`30`,e(`30 days`)],[`90`,e(`90 days`)],[`0`,e(`All`)]];export{t};

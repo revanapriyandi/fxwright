@@ -18,8 +18,10 @@ ssh -L 8790:127.0.0.1:8787 you@server      # then http://127.0.0.1:8790
 
 - **MetaTrader 5:** the setup shows the screen of the terminal in a window. Click and type in it as
   if you sat in front of it.
-- **Codex** shows a code to enter on OpenAI's page. **Claude** gives a link and takes the code that
-  comes back. **OpenRouter** returns to the interface by itself.
+- **Codex** shows a code to enter on OpenAI's page. **OpenRouter** returns to the interface by itself.
+  **Claude** needs a key, or Claude Code, which is not part of the image: put its Windows program at
+  `/wine/drive_c/windows/claude.exe`, then sign in from your own terminal with
+  `docker exec -it fxwright wine claude.exe auth login`. Tried with 2.1.357 under Wine 12.0-rc3.
 
 The last step of the setup checks account, AI, markets and news, and can be repeated at any time.
 

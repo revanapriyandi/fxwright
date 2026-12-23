@@ -8,6 +8,7 @@ import { TextInput } from '@/components/forms/TextInput';
 import { Button } from '@/components/ui/button';
 import { t } from '@/lib/i18n';
 
+import { ClaudeCode, ClaudePackage } from './ClaudeCode';
 import { secretOf, signsIn } from './connections';
 import type { ConnectionProps } from './ConnectionPanel';
 import { SignIn } from './SignIn';
@@ -42,6 +43,7 @@ function ByKey({ draft, provider, connection }: ConnectionProps): ReactElement {
         }}
       />
       {provider.console && <Outside href={provider.console}>{t('Get a key')}</Outside>}
+      {provider.id === 'claude' && <ClaudePackage />}
     </div>
   );
 }
@@ -69,6 +71,7 @@ type AccessProps = ConnectionProps & { onBusy: (busy: boolean) => void };
 
 function BySigningIn({ provider, connection, onBusy }: AccessProps): ReactElement {
   const { id, name, accounts } = provider;
+  if (id === 'claude') return <ClaudeCode isReady={accounts.includes(1)} />;
   return (
     <SignIn
       key={`${id}-${connection.account}`}

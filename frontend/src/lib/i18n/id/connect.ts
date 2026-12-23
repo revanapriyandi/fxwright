@@ -58,9 +58,16 @@ export const CONNECT = {
   'Enter this code there. It is valid for 15 minutes.':
     'Masukkan kode ini di sana. Berlaku 15 menit.',
   'Copy the code {code}': 'Salin kode {code}',
-  'Copy the code from the end of that page, and paste it here.':
-    'Salin kode di akhir halaman itu, lalu tempel di sini.',
-  'Code from the page': 'Kode dari halaman itu',
+  'Install Claude Code on the computer FXWright runs on.':
+    'Pasang Claude Code di komputer tempat FXWright berjalan.',
+  'How to install it': 'Cara memasangnya',
+  'Sign in there with your Claude account, in a terminal.':
+    'Masuk dengan akun Claude Anda di sana, lewat terminal.',
+  'Copy the command {command}': 'Salin perintah {command}',
+  'Nobody is signed in to Claude Code there yet.':
+    'Belum ada yang masuk ke Claude Code di sana.',
+  'Claude Code answers, with the account you are signed in to there. This uses up the limit of your plan.':
+    'Claude Code yang menjawab, dengan akun yang Anda pakai di sana. Ini memakai kuota paket Anda.',
   'Allow FXWright there. This page then goes on by itself.':
     'Izinkan FXWright di sana. Halaman ini lalu lanjut sendiri.',
   'It stays with FXWright, in the file .env.': 'Disimpan di FXWright, di berkas .env.',

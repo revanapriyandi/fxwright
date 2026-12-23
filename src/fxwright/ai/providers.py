@@ -21,7 +21,6 @@ _ALL = (
         "Claude",
         key="ANTHROPIC_API_KEY",
         console="https://platform.claude.com/settings/keys",
-        one_click=True,
     ),
     Provider("codex", "Codex", console="https://developers.openai.com/codex/cli"),
     Provider(

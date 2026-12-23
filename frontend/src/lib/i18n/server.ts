@@ -81,7 +81,7 @@ const RULES: Rule[] = [
   [/^close ticket (\d+) by hand, (.+)$/, 'tutup tiket $1 secara manual, $2'],
   [/^The package could not be installed: (.+)$/s, 'Paket tidak bisa dipasang: $1'],
   [/^not reachable \((.+)\)$/, 'tidak bisa dihubungi ($1)'],
-  [/^(claude-.+) is ready$/, '$1 siap'],
+  [/^(\S+) is ready$/, '$1 siap'],
   [/^cannot import .+: (.+)$/, 'Berkas tidak bisa dibaca: $1'],
   [
     /^Connect (.+) first, in the settings under AI\.$/,
@@ -102,7 +102,7 @@ const RULES: Rule[] = [
     'Jawaban $1 tidak bisa dipakai. Coba lagi.',
   ],
   [/^(.+) does not offer the model (.+)\.$/, '$1 tidak punya model $2.'],
-  [/^Codex failed\.(.*)$/s, 'Codex gagal.$1'],
+  [/^(Codex|Claude Code) failed\.(.*)$/s, '$1 gagal.$2'],
   [/^(.+) did not answer \((.+)\)\.$/, '$1 tidak menjawab ($2).'],
   [/^answers in (.+) ms$/, 'menjawab dalam $1 md'],
   [/^(\w+) is not set$/, '$1 belum diisi'],

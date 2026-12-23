@@ -12,7 +12,7 @@ from typing import Any
 
 import yaml
 
-from fxwright import ai, checks, claude, packages, trial
+from fxwright import ai, checks, packages, trial
 from fxwright.ai import codex_model, openrouter
 from fxwright.ai.elsewhere import Elsewhere, is_needed
 from fxwright.brain.strategies import STRATEGIES
@@ -136,11 +136,9 @@ def use_ai(args: argparse.Namespace) -> int:
                 else openrouter.sign_in()
             )
             add_secrets(args.config.parent / ".env", {name: key})
-        elif args.provider == "codex":
+        else:
             home = ai.Keys(os.environ.get, data).codex_home(args.account)
             codex_model.sign_in(home, elsewhere)
-        else:
-            claude.sign_in(data / "tools", elsewhere)
     finally:
         elsewhere.done()
     print("Signed in.")
@@ -168,8 +166,8 @@ def register(add: Add) -> None:
     text = "sign in to an AI provider in the browser, or check the model of the agent"
     parser = add("ai", use_ai, text)
     parser.add_argument("action", choices=("login", "check"))
-    signs_in = ("claude", "codex", "openrouter")
-    parser.add_argument("provider", nargs="?", choices=signs_in, default="claude")
+    signs_in = ("codex", "openrouter")
+    parser.add_argument("provider", nargs="?", choices=signs_in, default="codex")
     parser.add_argument("--account", type=int, default=1, help="1 to 9, for several accounts")
     text = "address of the interface in your browser"
     parser.add_argument("--origin", default="http://localhost:8787", help=text)

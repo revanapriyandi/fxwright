@@ -1,19 +1,22 @@
-import { useMutation } from '@tanstack/react-query';
 import { Copy, ExternalLink, LogIn } from 'lucide-react';
-import { type ReactElement, type ReactNode, useState } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import { toast } from 'sonner';
 
-import { post } from '@/api/client';
 import type { SignInNote } from '@/api/types';
 import { ActionButton } from '@/components/ActionButton';
-import { TextInput } from '@/components/forms/TextInput';
 import { Note } from '@/components/Note';
 import { Button } from '@/components/ui/button';
 import { t } from '@/lib/i18n';
 
 import { useSignIn } from './useSignIn';
 
-const Step = ({ n, children }: { n: number; children: ReactNode }): ReactElement => (
+export const Step = ({
+  n,
+  children,
+}: {
+  n: number;
+  children: ReactNode;
+}): ReactElement => (
   <li className="grid grid-cols-[1.5rem_minmax(0,1fr)] items-start gap-2.5">
     <span className="grid size-6 place-items-center rounded-full bg-primary/15 text-xs font-semibold text-primary">
       {n}
@@ -22,43 +25,9 @@ const Step = ({ n, children }: { n: number; children: ReactNode }): ReactElement
   </li>
 );
 
-/** The page of the provider ends with a code, which is brought back by hand. */
-function BringBack(): ReactElement {
-  const [code, setCode] = useState('');
-  const send = useMutation({ mutationFn: () => post('ai/code', { code }) });
-  return (
-    <form
-      className="grid w-full max-w-md gap-2"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (code.trim()) send.mutate();
-      }}
-    >
-      <div className="flex gap-2">
-        <TextInput
-          id="sign-in-code"
-          aria-label={t('Code from the page')}
-          autoComplete="one-time-code"
-          spellCheck={false}
-          value={code}
-          onChange={(event) => setCode(event.target.value)}
-        />
-        <ActionButton
-          type="submit"
-          busy={send.isPending || send.isSuccess}
-          disabled={!code.trim()}
-        >
-          {t('Connect')}
-        </ActionButton>
-      </div>
-      {send.error && <Note tone="bad">{send.error.message}</Note>}
-    </form>
-  );
-}
-
 /** FXWright runs on another computer, so the owner signs in here and links the two. */
 function Elsewhere({ note }: { note: SignInNote }): ReactElement {
-  const { url, code, wants_code } = note;
+  const { url, code } = note;
   const copy = (): void => {
     void navigator.clipboard.writeText(code).then(() => toast.success(t('Copied')));
   };
@@ -85,13 +54,7 @@ function Elsewhere({ note }: { note: SignInNote }): ReactElement {
           </button>
         </Step>
       )}
-      {wants_code && (
-        <Step n={2}>
-          {t('Copy the code from the end of that page, and paste it here.')}
-          <BringBack />
-        </Step>
-      )}
-      {!code && !wants_code && (
+      {!code && (
         <Step n={2}>{t('Allow FXWright there. This page then goes on by itself.')}</Step>
       )}
     </ol>
@@ -108,7 +71,7 @@ interface Props {
 
 /** One click to an AI, without creating a key by hand. */
 export function SignIn({ provider, name, account, again, onBusy }: Props): ReactElement {
-  const { mutate, isPending, stage, note, error } = useSignIn(provider, account);
+  const { mutate, isPending, note, error } = useSignIn(provider, account);
   const label = again ? t('Sign in again') : t('Sign in with {name}', { name });
   return (
     <div className="grid gap-3">
@@ -121,7 +84,7 @@ export function SignIn({ provider, name, account, again, onBusy }: Props): React
           mutate(undefined, { onSettled: () => onBusy(false) });
         }}
       >
-        <LogIn /> {isPending ? stage : label}
+        <LogIn /> {isPending ? t('Waiting for you to sign in') : label}
       </ActionButton>
       {note && <Elsewhere note={note} />}
       {error && <Note tone="bad">{error.message}</Note>}

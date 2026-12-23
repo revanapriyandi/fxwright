@@ -1,7 +1,6 @@
 """Codex, OpenAI's own program, with the ChatGPT account the owner is signed in to.
 
-It is a coding agent, so everything it could do on this computer is switched off: it only gets to
-read a text and answer in a fixed shape. Tools are offered in that shape and run by us.
+How it is asked, and what it may not do, is in program.py.
 """
 
 from __future__ import annotations
@@ -11,51 +10,19 @@ import os
 import re
 import shutil
 import subprocess
-import sys
 import tempfile
-import uuid
 from pathlib import Path
-from typing import Any, TypeVar
-
-from pydantic import BaseModel, ValidationError
+from typing import Any
 
 from fxwright.ai.elsewhere import Elsewhere, is_needed
-from fxwright.ai.model import Call, Problem, Results, Said, Turn, User
+from fxwright.ai.model import Problem
+from fxwright.ai.program import NO_WINDOW, ProgramModel, as_object, clean_env
 from fxwright.domain import FatalError
 
-T = TypeVar("T", bound=BaseModel)
 _SIGN_IN = 300.0
 _ANSI = re.compile(r"\x1b\[[0-9;]*m")
 _CODE = re.compile(r"[A-Z0-9]{4}-[A-Z0-9]{4,6}")
 _OFF = ("shell_tool", "apps", "plugins", "memories", "shell_snapshot", "skill_search", "sleep_tool")
-_TOOL_RULE = """You are one step of a loop. The program that reads your answer runs the tools \
-listed under `tools` for you; they all work, although you cannot call them yourself. To use some, \
-name them in `calls`, each `input` being a JSON object that fits its input_schema, written as a \
-string. Their results arrive in the conversation as messages of the role "tool", and you are asked \
-again. Leave `calls` empty only when the task is done, and then answer in `text`.
-
-Below is the state of the loop. Write the next message of the assistant."""
-_ANSWER = {
-    "type": "object",
-    "properties": {
-        "text": {"type": "string", "description": "What the owner reads. Empty if nothing to say"},
-        "calls": {
-            "type": "array",
-            "description": "Tools to use now. Empty when the task is done",
-            "items": {
-                "type": "object",
-                "properties": {
-                    "name": {"type": "string"},
-                    "input": {"type": "string", "description": "The input as a JSON object"},
-                },
-                "required": ["name", "input"],
-                "additionalProperties": False,
-            },
-        },
-    },
-    "required": ["text", "calls"],
-    "additionalProperties": False,
-}
 
 
 def program() -> str | None:
@@ -86,7 +53,7 @@ def sign_in(home: Path | None, elsewhere: Elsewhere) -> None:
         return
     try:
         done = subprocess.run(  # noqa: S603 - fixed arguments
-            [found, "login"], capture_output=True, env=_clean_env(home), timeout=_SIGN_IN
+            [found, "login"], capture_output=True, env=_env(home), timeout=_SIGN_IN
         )
     except subprocess.TimeoutExpired:
         raise FatalError("Nobody signed in within five minutes.") from None
@@ -100,7 +67,7 @@ def _sign_in_elsewhere(found: str, home: Path | None, elsewhere: Elsewhere) -> N
         stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
-        env=_clean_env(home),
+        env=_env(home),
     )
     elsewhere.end(process)
     url = ""
@@ -116,34 +83,35 @@ def _sign_in_elsewhere(found: str, home: Path | None, elsewhere: Elsewhere) -> N
         raise FatalError("The sign-in was not completed.")
 
 
-def _catalog(home: Path | None) -> Any:
-    """What Codex remembers, or before its first use what it knows by itself."""
-    kept = _home(home) / "models_cache.json"
-    if kept.exists():
+def _catalog(home: Path | None, refresh: bool) -> Any:
+    """What Codex remembers, which can be days old. Codex itself asks OpenAI, in about 2 seconds."""
+    kept, found = _home(home) / "models_cache.json", program()
+    if kept.exists() and (found is None or not refresh):
         return json.loads(kept.read_text(encoding="utf-8"))["models"]
-    found = program()
     if found is None:
         return []
     done = subprocess.run(  # noqa: S603 - fixed arguments
-        [found, "debug", "models"], capture_output=True, env=_clean_env(home), timeout=30
+        [found, "debug", "models"], capture_output=True, env=_env(home), timeout=30
     )
     return json.loads(done.stdout)["models"]
 
 
-def models(home: Path | None = None) -> list[dict[str, Any]]:
+def models(home: Path | None = None, refresh: bool = False) -> list[dict[str, Any]]:
     """The models the account may use."""
     try:
-        found = _catalog(home)
+        found = _catalog(home, refresh)
         return [
             {"id": one["slug"], "name": one.get("display_name") or one["slug"]}
             for one in found
             if one.get("visibility") == "list"
         ]
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
-        return []
+        return models(home) if refresh else []
 
 
-class CodexModel:
+class CodexModel(ProgramModel):
+    _name = "Codex"
+
     def __init__(
         self,
         id: str,
@@ -152,33 +120,15 @@ class CodexModel:
         home: Path | None = None,
         run: Any = subprocess.run,
     ) -> None:
-        self._id, self._model, self._timeout = id, model, timeout
-        self._home, self._run = home, run
-
-    def turn(self, system: str, tools: list[dict[str, Any]], history: list[Turn]) -> Said:
-        state = {"tools": tools, "conversation": [_plain(turn) for turn in history]}
-        told = json.dumps(state, ensure_ascii=False)
-        found = self._ask(f"{system}\n\n{_TOOL_RULE}\n\n{told}", _ANSWER)
-        calls = [
-            Call(uuid.uuid4().hex[:8], str(one["name"]), _object(one["input"]))
-            for one in found.get("calls", [])
-        ]
-        text = str(found.get("text", ""))
-        return Said([text] if text.strip() else [], calls, None, self._id)
-
-    def fill(self, system: str, text: str, shape: type[T]) -> T | None:
-        found = self._ask(f"{system}\n\n{text}", _strict(shape.model_json_schema()))
-        try:
-            return shape.model_validate(found)
-        except ValidationError as exc:
-            raise Problem("Codex gave an answer that cannot be used.") from exc
+        super().__init__(id, model, timeout, run)
+        self._home = home
 
     def check(self) -> str:
         if not is_signed_in(self._home):
             raise FatalError("Install Codex and sign in to it first.")
         return f"{self._model} is ready"
 
-    def _ask(self, prompt: str, shape: dict[str, Any]) -> dict[str, Any]:
+    def _ask(self, system: str, text: str, shape: dict[str, Any]) -> dict[str, Any] | None:
         found = program()
         if found is None:
             raise FatalError("Install Codex and sign in to it first.")
@@ -193,26 +143,17 @@ class CodexModel:
             try:
                 done = self._run(
                     command,
-                    input=prompt.encode(),
+                    input=f"{system}\n\n{text}".encode(),
                     capture_output=True,
-                    env=_clean_env(self._home),
+                    env=_env(self._home),
                     timeout=self._timeout,
-                    creationflags=0x08000000 if sys.platform == "win32" else 0,  # no window
+                    creationflags=NO_WINDOW,
                 )
             except subprocess.TimeoutExpired as exc:
                 raise Problem("Codex did not answer in time.") from exc
             if done.returncode or not answer.exists():
                 raise _problem(done.stderr.decode("utf-8", "replace"))
-            return _object(answer.read_text(encoding="utf-8")) or {}
-
-
-def _plain(turn: Turn) -> dict[str, Any]:
-    if isinstance(turn, User):
-        return {"role": "user", "content": turn.text}
-    if isinstance(turn, Results):
-        return {"role": "tool", "results": [one._asdict() for one in turn.items]}
-    calls = [one._asdict() for one in turn.calls]
-    return {"role": "assistant", "content": "\n\n".join(turn.texts), "calls": calls}
+            return as_object(answer.read_text(encoding="utf-8")) or {}
 
 
 def _problem(errors: str) -> Problem:
@@ -226,32 +167,5 @@ def _problem(errors: str) -> Problem:
     return Problem(f"Codex failed. {text}".strip())
 
 
-def _clean_env(home: Path | None = None) -> dict[str, str]:
-    """Our own keys and passwords stay with us."""
-    secret = ("FXWRIGHT_", "ANTHROPIC_", "TYPESAFE_", "AI_GATEWAY_")
-    env = {
-        name: value
-        for name, value in os.environ.items()
-        if not name.startswith(secret) and "_API_KEY" not in name
-    }
-    return {**env, "CODEX_HOME": str(home)} if home else env
-
-
-def _object(text: Any) -> dict[str, Any] | None:
-    try:
-        found = json.loads(text or "{}")
-    except (TypeError, ValueError):
-        return None
-    return found if isinstance(found, dict) else None
-
-
-def _strict(schema: Any) -> Any:
-    """OpenAI wants every key required and no others allowed."""
-    if isinstance(schema, list):
-        return [_strict(part) for part in schema]
-    if not isinstance(schema, dict):
-        return schema
-    out = {key: _strict(value) for key, value in schema.items() if key != "default"}
-    if out.get("type") == "object" and "properties" in out:
-        out |= {"required": list(out["properties"]), "additionalProperties": False}
-    return out
+def _env(home: Path | None) -> dict[str, str]:
+    return clean_env(CODEX_HOME=str(home)) if home else clean_env()

@@ -4,7 +4,7 @@ export const AGENT = {
 
   'Sign in again': 'Masuk ulang',
 
-  'Installing the official Claude package': 'Memasang paket resmi Claude',
+  'Install the official Claude package': 'Pasang paket resmi Claude',
 
   'Clear the conversation': 'Bersihkan percakapan',
   'Close the AI agent': 'Tutup Agent AI',

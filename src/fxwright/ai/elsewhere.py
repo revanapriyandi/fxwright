@@ -29,11 +29,11 @@ class Elsewhere:
         self._note, self._answer = folder / "sign-in.json", folder / "sign-in-answer.json"
 
     # --- the side that signs in ---
-    def show(self, url: str, code: str = "", wants_code: bool = False) -> None:
-        """`code` is for typing in over there. With `wants_code`, that page gives one instead."""
+    def show(self, url: str, code: str = "") -> None:
+        """`code` is for typing in over there."""
         self._note.parent.mkdir(parents=True, exist_ok=True)
         self._answer.unlink(missing_ok=True)
-        write(self._note, json.dumps({"url": url, "code": code, "wants_code": wants_code}))
+        write(self._note, json.dumps({"url": url, "code": code}))
         print(f"Open {url}" + (f" and enter the code {code}" if code else ""), flush=True)
 
     def wait(self, seconds: float = SECONDS) -> dict[str, str] | None:

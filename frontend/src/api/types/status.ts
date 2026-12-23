@@ -97,8 +97,6 @@ export interface SignInNote {
   url: string;
   /** To enter over there. */
   code: string;
-  /** That page gives a code instead, which has to come back. */
-  wants_code: boolean;
 }
 
 export interface AppState {

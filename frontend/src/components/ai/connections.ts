@@ -7,9 +7,9 @@ const MOST_ACCOUNTS = 9;
 export const nameOf = ({ id, name }: AiProvider): string =>
   id === 'custom' ? t('Your own') : name;
 
-/** Claude keeps one sign-in per computer; further accounts there use a key. */
+/** Claude Code keeps one sign-in per computer; further accounts of Claude use a key. */
 export const signsIn = ({ id, one_click }: AiProvider, account: number): boolean =>
-  (one_click || id === 'codex') && !(id === 'claude' && account > 1);
+  one_click || id === 'codex' || (id === 'claude' && account === 1);
 
 /** The name the server gives a connection, as in config/schema.py. */
 export const idOf = ({ provider, account, model }: AiConnection): string =>

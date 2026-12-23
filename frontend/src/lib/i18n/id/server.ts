@@ -113,15 +113,15 @@ export const FIXED: Partial<Record<string, string>> = {
     'Izinnya hanya melihat, bukan bertindak.',
   'use https, or http for a server on this computer':
     'Pakai https, atau http untuk server di komputer ini',
-  "Install Anthropic's `ant` tool first: platform.claude.com/docs, CLI.":
-    'Pasang dulu alat `ant` milik Anthropic: platform.claude.com/docs, bagian CLI.',
   'Nobody signed in within five minutes.': 'Tidak ada yang masuk dalam lima menit.',
   'One more package is needed to ask Claude.':
     'Perlu satu paket lagi untuk memakai Claude.',
   'Only the owner can change this, on the settings page.':
     'Hanya Anda yang bisa mengubah ini, di halaman pengaturan.',
-  'Sign in to Claude first, or save an API key.':
-    'Masuk ke Claude dulu, atau simpan kunci API.',
+  'Install Claude Code and sign in there first, or save an API key.':
+    'Pasang Claude Code dan masuk dulu di sana, atau simpan kunci API.',
+  'Sign in to Claude Code again.': 'Masuk lagi ke Claude Code.',
+  'Claude Code did not answer in time.': 'Claude Code tidak menjawab tepat waktu.',
   'The agent is still working on the last task.':
     'Agent masih mengerjakan tugas terakhir.',
   'The agent needed too many steps. Ask for something smaller.':

@@ -159,7 +159,6 @@ POST: dict[str, Route] = {
     "/api/team/say": lambda r: r.app.team.say(r.body),
     "/api/team/measure": lambda r: r.app.team.measure(r.body),
     "/api/screen": lambda r: r.app.screen.act(r.body),
-    "/api/ai/code": lambda r: r.app.signed_in(str(r.body.get("code", ""))),
     "/api/ai/check": lambda r: r.app.check_ai(r.body),
     "/api/insight": lambda r: r.app.insights.ask(r.body),
     "/api/jev": lambda r: r.app.check_jev(r.body),

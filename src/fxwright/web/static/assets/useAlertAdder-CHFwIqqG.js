@@ -1,1 +1,0 @@
-import{Gi as e,Zi as t,_o as n,bn as r,mo as i}from"./index-DygwCOF_.js";function a(){let a=n();return i({mutationFn:t=>e(`alerts`,t),onSuccess:e=>{a.setQueryData([`alerts`],e),r.success(t(`The alert is set`))},onError:e=>r.error(e.message)}).mutate}export{a as t};

@@ -2,7 +2,7 @@ import { t } from '@/lib/i18n';
 
 /** What makes each provider worth choosing, in a few words. */
 export const REASONS: Partial<Record<string, string>> = {
-  claude: t('Sign in, or a key'),
+  claude: t('With Claude Code, or a key'),
   codex: t('With your ChatGPT plan'),
   openrouter: t('Hundreds of models'),
   openai: t('GPT, with a key'),

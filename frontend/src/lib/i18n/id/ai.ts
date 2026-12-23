@@ -52,5 +52,5 @@ export const AI = {
   'With your ChatGPT plan': 'Pakai paket ChatGPT',
   'Hundreds of models': 'Ratusan model',
   'Free and local': 'Gratis dan lokal',
-  'Sign in, or a key': 'Masuk, atau kunci',
+  'With Claude Code, or a key': 'Pakai Claude Code, atau kunci',
 };

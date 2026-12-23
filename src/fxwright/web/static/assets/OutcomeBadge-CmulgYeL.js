@@ -1,1 +1,0 @@
-import{t as e}from"./outcomes-CaTDDpgR.js";import{Bn as t,vo as n}from"./index-DygwCOF_.js";var r=n();function i({value:n}){let[i,a]=e[n]??[`off`,n];return r.jsx(t,{tone:i,text:a})}export{i as t};

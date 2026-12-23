@@ -10,7 +10,8 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from fxwright import claude
-from fxwright.ai import codex_model
+from fxwright.ai import claude_code_model, codex_model
+from fxwright.ai.claude_code_model import ClaudeCodeModel
 from fxwright.ai.claude_model import ClaudeModel
 from fxwright.ai.codex_model import CodexModel
 from fxwright.ai.model import Model, Problem, Task
@@ -53,7 +54,7 @@ class Keys:
         if provider == "ollama":
             return _is_running(PROVIDERS[provider].url)
         if provider == "claude" and account == 1:
-            return claude.access({claude.KEY: self.key(provider, account)}) is not None
+            return bool(self.key(provider, account)) or claude_code_model.is_signed_in()
         return bool(self.key(provider, account))
 
     def accounts(self, provider: str) -> list[int]:
@@ -69,7 +70,9 @@ class Keys:
             raise Problem("Choose a model first, in the settings under AI.", "request")
         key = self.key(one.provider, one.account)
         if one.provider == "claude":
-            return ClaudeModel(one.id, one.model, claude.client(key or None, timeout))
+            if not key:
+                return ClaudeCodeModel(one.id, one.model, timeout)
+            return ClaudeModel(one.id, one.model, claude.client(key, timeout))
         if one.provider == "codex":
             return CodexModel(one.id, one.model, timeout, self.codex_home(one.account))
         return OpenModel(one.id, provider.name, provider.url or one.url, key, one.model, timeout)
@@ -142,9 +145,9 @@ class Catalog:
         if not keys.is_ready(one.provider, one.account, one.url):
             raise FatalError(f"Connect {provider.name} first, in the settings under AI.")
         if one.provider == "claude":
-            rows = claude.models(key or None)
+            rows = claude.models(key) if key else claude_code_model.models()
         elif one.provider == "codex":
-            rows = codex_model.models(keys.codex_home(one.account))
+            rows = codex_model.models(keys.codex_home(one.account), refresh=True)
         else:
             rows = list_models(provider.name, address, key)
         found = [row for raw in rows if (row := _describe(raw))]

@@ -350,7 +350,7 @@ class App:
 
     def _ai(self, body: dict[str, Any]) -> None:
         provider, account = body.get("provider"), int(number(body, "account", 1))
-        if provider not in ("claude", "codex", "openrouter") or not 1 <= account <= 9:
+        if provider not in ("codex", "openrouter") or not 1 <= account <= 9:
             raise problem("provider", "unknown provider")
         origin = str(body.get("origin", "http://localhost:8787"))
         if not re.fullmatch(r"https://[a-z0-9.-]{1,200}|http://localhost:\d{2,5}", origin):

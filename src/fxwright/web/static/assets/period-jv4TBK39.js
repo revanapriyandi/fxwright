@@ -1,1 +1,0 @@
-import{ot as e}from"./index-DygwCOF_.js";var t=e(`30`,`fxwright-period`);export{t};

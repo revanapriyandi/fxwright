@@ -67,7 +67,8 @@ large for that is never offered.
 | Provider | Access |
 |---|---|
 | Codex | the ChatGPT plan you are signed in to with the [Codex CLI](https://developers.openai.com/codex/cli) |
-| Claude, OpenRouter | one click in the browser, or a key |
+| Claude | [Claude Code](https://code.claude.com/docs/en/setup) with the account you are signed in to there, or a key |
+| OpenRouter | one click in the browser, or a key |
 | OpenAI, Gemini, DeepSeek, xAI, Mistral, Groq | a key |
 | Ollama | free, on your own computer |
 | Your own | any server in the format of OpenAI |
@@ -78,9 +79,15 @@ conversation, and the first returns when its limit is over. Decisions about trad
 conversations second, summaries last; a connection marked *light* takes the small work first.
 
 Model lists come from the provider itself, so they do not go stale. Adding a provider that speaks
-OpenAI's format takes one entry in `ai/providers.py`. Codex is a coding agent, so its shell, plugins
-and memories are switched off, its sandbox is read-only, it starts in an empty folder, and it never
-sees our keys.
+OpenAI's format takes one entry in `ai/providers.py`. Codex and Claude Code are coding agents, so
+their tools, plugins and memories are switched off, they start in an empty folder, and they never see
+our keys.
+
+For Claude, a saved key wins over Claude Code. Claude Code uses up the limit of your own plan, and you
+sign in to it yourself with `claude auth login`: FXWright starts the program unchanged and never takes
+or passes on that sign-in, because
+[Anthropic does not allow that](https://code.claude.com/docs/en/legal-and-compliance). A key is billed
+by use in the Claude Console.
 
 ## Does it learn?
 

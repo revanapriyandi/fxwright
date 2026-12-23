@@ -18,7 +18,6 @@ import pytest
 from pydantic import BaseModel
 
 from fxwright import ai
-from fxwright import claude as claude_access
 from fxwright.ai import (
     Keys,
     Problem,
@@ -26,11 +25,13 @@ from fxwright.ai import (
     Results,
     Turn,
     User,
+    claude_code_model,
     codex_model,
     open_model,
     openrouter,
 )
 from fxwright.ai.access import Catalog, _describe
+from fxwright.ai.claude_code_model import ClaudeCodeModel
 from fxwright.ai.claude_model import ClaudeModel
 from fxwright.ai.codex_model import CodexModel
 from fxwright.ai.elsewhere import NO_BROWSER, Elsewhere
@@ -224,43 +225,126 @@ def test_a_server_signs_in_with_a_code(monkeypatch: pytest.MonkeyPatch, tmp_path
     elsewhere = Elsewhere(tmp_path)
     codex_model.sign_in(tmp_path, elsewhere)
     url = "https://auth.openai.com/codex/device"
-    assert elsewhere.note() == {"url": url, "code": "AB12-CD345", "wants_code": False}
+    assert elsewhere.note() == {"url": url, "code": "AB12-CD345"}
 
 
-def test_claude_on_a_server_takes_the_code_of_its_page(
+def claude_code(said: dict[str, Any], code: int = 0) -> tuple[Any, dict[str, Any]]:
+    seen: dict[str, Any] = {}
+
+    def run(command: list[str], **options: Any) -> NS:
+        told = Path(command[command.index("--system-prompt-file") + 1]).read_text(encoding="utf-8")
+        seen.update(command=command, system=told, **options)
+        return NS(returncode=code, stdout=json.dumps(said).encode(), stderr=b"")
+
+    return ClaudeCodeModel("claude-1-opus", "opus", 5, run), seen
+
+
+def test_claude_code_only_reads_and_answers(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(claude_code_model, "program", lambda: "claude")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "secret")
+    answer = {"text": "", "calls": [{"name": "get_status", "input": "{}"}]}
+    talk, seen = claude_code({"structured_output": answer})
+    reply = talk.turn("Be brief", SCHEMAS, [User("Status?")])
+    assert [(c.name, c.input) for c in reply.calls] == [("get_status", {})]
+    assert "ANTHROPIC_API_KEY" not in seen["env"]  # a key would be billed instead of the plan
+    command = seen["command"]
+    assert command[command.index("--tools") + 1] == ""
+    assert "--safe-mode" in command
+    assert "Be brief" in seen["system"]
+    assert b"Status?" in seen["input"]
+    assert "Status?" not in seen["system"]
+    found = claude_code({"structured_output": {"word": "a"}})[0].fill("s", "t", Shape)
+    assert found is not None
+    assert found.word == "a"
+
+    declined = claude_code({"stop_reason": "refusal"})[0]
+    assert declined.turn("s", [], []).refused
+    assert declined.fill("s", "t", Shape) is None
+
+
+@pytest.mark.parametrize(
+    ("said", "kind"),
+    [
+        ({"api_error_status": 429, "result": "You have hit your limit"}, "limit"),
+        ({"api_error": "no_credential", "result": "Not logged in"}, "access"),
+        ({"api_error_status": 401}, "access"),
+        ({"api_error_status": 404, "result": "no such model"}, "request"),
+        ({}, "down"),
+    ],
+)
+def test_problems_of_claude_code_have_a_kind(
+    monkeypatch: pytest.MonkeyPatch, said: dict[str, Any], kind: str
+) -> None:
+    monkeypatch.setattr(claude_code_model, "program", lambda: "claude")
+    with pytest.raises(Problem) as caught:
+        claude_code({"is_error": True, **said}, 1)[0].turn("s", [], [])
+    assert caught.value.kind == kind
+
+
+def test_claude_uses_the_key_first_and_claude_code_without_one(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    script = tmp_path / "fake.py"
-    script.write_text(
-        "import os, pathlib, sys\n"
-        "assert '--no-browser' in sys.argv\n"
-        "print('Visit:', flush=True); print('  https://platform.claude.com/x', flush=True)\n"
-        "assert sys.stdin.readline().strip() == 'the-code'\n"
-        "folder = pathlib.Path(os.environ['ANTHROPIC_CONFIG_DIR'], 'credentials')\n"
-        "folder.mkdir(); (folder / 'default.json').write_text('{}')\n"
-    )
-    real = claude_access.subprocess.Popen
-    monkeypatch.setattr(claude_access, "_find", lambda tools: Path("ant"))
+    signed_in = True
+    monkeypatch.setattr(claude_code_model, "is_signed_in", lambda: signed_in)
+    monkeypatch.setattr("fxwright.claude.client", lambda key, timeout: key)
+    one = AIConnection(provider="claude", model="opus")
+    assert isinstance(Keys({}.get, tmp_path).connect(one), ClaudeCodeModel)
+    assert isinstance(Keys({"ANTHROPIC_API_KEY": "k"}.get, tmp_path).connect(one), ClaudeModel)
+    assert not Keys({}.get, tmp_path).is_ready("claude", 2)  # one sign-in per computer
+    signed_in = False
+    with pytest.raises(Problem, match="Connect Claude"):
+        Keys({}.get, tmp_path).connect(one)
+
+
+def test_the_sign_in_is_asked_from_claude_code(monkeypatch: pytest.MonkeyPatch) -> None:
+    answers = [b'{"loggedIn": false}', b'{"loggedIn": true}']
+    monkeypatch.setattr(claude_code_model, "program", lambda: "claude")
     monkeypatch.setattr(
-        claude_access.subprocess,
-        "Popen",
-        lambda command, **options: real([sys.executable, str(script), *command[1:]], **options),
+        claude_code_model.subprocess, "run", lambda *a, **k: NS(stdout=answers.pop(0))
     )
-    monkeypatch.setenv(NO_BROWSER, "1")
-    monkeypatch.setenv("ANTHROPIC_CONFIG_DIR", str(tmp_path))
+    monkeypatch.setattr(claude_code_model, "_known", (0.0, False))
+    assert not claude_code_model.is_signed_in()
+    monkeypatch.setattr(claude_code_model, "_known", (0.0, False))
+    assert claude_code_model.is_signed_in()
+    assert claude_code_model.is_signed_in()  # kept, not asked a third time
 
-    class Owner(Elsewhere):
-        def show(self, url: str, code: str = "", wants_code: bool = False) -> None:
-            super().show(url, code, wants_code)
-            assert (url, wants_code) == ("https://platform.claude.com/x", True)
-            self.answer({"code": "the-code"})
 
-    claude_access.sign_in(tmp_path, Owner(tmp_path))
+def test_claude_code_tells_its_models_itself(monkeypatch: pytest.MonkeyPatch) -> None:
+    listed = [
+        {"value": "default", "displayName": "Default", "description": "Opus 9 · Best"},
+        {"value": "opus", "displayName": "Opus", "description": "Opus 9 · Best"},
+        {"value": "new", "displayName": "New", "description": "For everything"},
+    ]
+    hello = {"type": "control_response", "response": {"response": {"models": listed}}}
+    said = [b'{"type": "system"}\n' + json.dumps(hello).encode(), b""]
+    monkeypatch.setattr(claude_code_model, "program", lambda: "claude")
+    monkeypatch.setattr(claude_code_model.subprocess, "run", lambda *a, **k: NS(stdout=said.pop(0)))
+    assert claude_code_model.models() == [
+        {"id": "opus", "name": "Claude Opus 9"},
+        {"id": "new", "name": "Claude New"},
+    ]
+    with pytest.raises(Problem, match="did not answer"):
+        claude_code_model.models()
+
+
+def test_the_picker_asks_codex_for_new_models(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    def listed(name: str) -> str:
+        return json.dumps({"models": [{"slug": name, "visibility": "list"}]})
+
+    (tmp_path / "models_cache.json").write_text(listed("old"))
+    monkeypatch.setattr(codex_model, "program", lambda: "codex")
+    monkeypatch.setattr(codex_model.subprocess, "run", lambda *a, **k: NS(stdout=listed("new")))
+    assert [one["id"] for one in codex_model.models(tmp_path)] == ["old"]
+    assert [one["id"] for one in codex_model.models(tmp_path, refresh=True)] == ["new"]
+    monkeypatch.setattr(codex_model.subprocess, "run", lambda *a, **k: NS(stdout=b""))
+    assert [one["id"] for one in codex_model.models(tmp_path, refresh=True)] == ["old"]
 
 
 def test_openrouter_returns_to_the_interface(tmp_path: Path) -> None:
     class Owner(Elsewhere):
-        def show(self, url: str, code: str = "", wants_code: bool = False) -> None:
+        def show(self, url: str, code: str = "") -> None:
             query = parse_qs(urlsplit(url).query)
             assert query["callback_url"] == ["http://localhost:8790/signed-in"]
             self.answer({"code": "c", "state": given or query["state"][0]})
