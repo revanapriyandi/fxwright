@@ -42,6 +42,13 @@ forecaster, the evidence gate, global context, charts and unattended operation.
 - Fixed: a view from the middle of a bar was judged by the whole bar, prices before it included.
 - `fxwright research` tests an idea that was written down in a file, once, with the evidence gate. Every
   attempt is kept, and makes the next proof harder.
+- Without a file, `fxwright research` lets the AI write an idea down, and code tests it once. `--final`
+  looks at the days after a test that passed, and works only once.
+- Results carry a name made of prices, settings and code, and a random direction at the same moments stands
+  beside them. Everything that was ever tried counts as an attempt, not only the current settings.
+- The calendar is kept week by week, with every forecast as it was before the release.
+- `fxwright decisions` shows what became of positions that the AI closed early.
+- Fixed: the first bar of a test was lost now and then to rounding, and the test counted twice.
 - One currency never carries more risk than a single trade may take.
 - A rule whose every setting lost money stays out, and `session_breakout` says that it cannot work on
   H4 bars or longer, where it never traded.

@@ -13,6 +13,9 @@ export const STRATEGIES = {
 
   'Result on unseen data': 'Hasil pada data yang belum pernah dilihat',
 
+  'It made {own} per trade. A random direction at the same moments made {coin}, and was at least as good in {pct} of the tries.':
+    'Hasilnya {own} per transaksi. Arah acak di saat yang sama menghasilkan {coin}, dan sama baiknya atau lebih baik dalam {pct} undian.',
+
   met: 'terpenuhi',
   'not met': 'belum terpenuhi',
   'Paused after poor results': 'Dijeda karena hasil buruk',

@@ -86,12 +86,20 @@ A strategy qualifies for live trading only if, on unseen data, it has:
 - a profit factor of at least 1.1
 - a profit even if costs rise by 50%
 - 95% confidence by the Deflated Sharpe Ratio, which demands more the more variants were tried.
-  Every strategy, market and month of retraining counts as another attempt
+  Every strategy, market, bar length and cost setting that was ever tried counts as an attempt, also
+  after you moved on to another one, and so do each month of retraining and each idea you tested
 - at most a 20% chance of losing money in cross-validated halves of the history
 
 The AI forecaster is judged on all its markets together, because one market has too few trades to prove
 a small edge. Its trades of one week count as one observation then, since currencies move together. A
 market in which it clearly loses does not qualify, whatever the others show.
+
+Beside each result stands a coin: the same moments, stops and targets, as many buys as before, and a
+random direction, a thousand times over. It is shown and demands nothing, because a pattern can be right
+about when to trade and not about where to.
+
+Every result of `fxwright learn` carries a name made of its prices, settings and code. The same name
+means the same result, down to the last trade.
 
 Afterwards, live results are watched. Twenty or more trades that clearly contradict the evidence
 suspend the strategy until it qualifies again.
@@ -146,8 +154,19 @@ built in is a [plugin](../CONTRIBUTING.md).
 It runs through the same simulator, costs and gate as everything else. Every test is one line in
 `data/research.jsonl`, the failed ones too, and counts as an attempt: the more there were, the
 stronger the next evidence has to be. The same rule on the same prices is answered from that file and
-not tested again. An idea that passes still does not trade. Add its strategy to a market, and it gathers
-a record there until learning finds the same.
+not tested again. An idea that passes still does not trade. First comes one last look at the days after
+its test, `until` in the file:
+
+    fxwright research configs/ideas/london-breakout.yaml --final
+
+It needs 30 trades in those days, and works once: whoever looks at the same days twice chooses with them.
+Then add the strategy to a market. It gathers a record there until learning finds the same.
+
+**Without a file, the AI writes an idea down itself.** It has to say who pays for the profit, knows what
+failed before, and can only fill in the figures of a simple rule. The file in `data/ideas` exists before
+any price is looked at, and the latest 180 days stay unseen for the last look. Expect little: the first
+one, fading large moves after the London fixing, made 1,035 trades, -0.017R before costs and -0.059R
+after them, and a coin was as good in 81% of the tries.
 
 Look at old prices before you trust them. At one broker, the clock of two pairs was an hour off for
 fifteen months in 2015 and 2016, which would have ruined any rule that depends on the hour.
@@ -156,6 +175,12 @@ fifteen months in 2015 and 2016, which would have ruined any rule that depends o
 days when importers pay their bills: +3.95 pips on 109 days of 2025 and 2026, and none on other days. The
 rule was frozen and tested on 472 earlier days of another source, 2016 to 2024: +0.96 pips before
 costs, **-1.35 after them**. It is not part of FXWright.
+
+**Interest rates did not help either.** Money should move to the currency whose rates rise. The rule was
+frozen before the data was fetched: buy or sell for a week by the change of the 2-year yield difference
+over 20 days, EURUSD, USDJPY, USDCAD and AUDUSD, July 2016 to December 2026. It made +2.7 basis points a
+week before costs and **-1.25 after them**. The same signal shifted by half a year made just as much, so
+there was nothing in it.
 
 ## Why it is built this way
 

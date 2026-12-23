@@ -6,7 +6,6 @@ ones too, and the more attempts there were, the stronger the evidence has to be.
 
 from __future__ import annotations
 
-import hashlib
 import inspect
 import json
 from datetime import UTC, date, datetime
@@ -20,11 +19,15 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 from fxwright import __version__
 from fxwright.brain.core import StrategyModel
 from fxwright.brain.evidence import block_matrix, judge
-from fxwright.brain.replay import join_trades, replay
+from fxwright.brain.identity import digest, of_prices
+from fxwright.brain.replay import Trades, join_trades, replay
 from fxwright.brain.strategies import get_strategy
+from fxwright.brain.timed_move import TimedMove as TimedMove  # known by its name from here on
 from fxwright.brokers.sim import Market
 from fxwright.config import Config, MarketConfig
 from fxwright.domain import TIMEFRAMES, FatalError
+
+NOTEBOOK = "research.jsonl"  # inside the data folder
 
 
 class Hypothesis(BaseModel):
@@ -52,7 +55,7 @@ class Hypothesis(BaseModel):
     def rule(self) -> str:
         """Changes with everything that could change the result, and with nothing else."""
         body = self.model_dump(mode="json", exclude={"name", "why", "tried_before"})
-        return _digest(json.dumps(body, sort_keys=True).encode())
+        return digest(json.dumps(body, sort_keys=True).encode())
 
 
 def load(path: Path) -> Hypothesis:
@@ -62,16 +65,18 @@ def load(path: Path) -> Hypothesis:
         raise FatalError(f"cannot use {path}: {exc}") from exc
 
 
-def _digest(raw: bytes) -> str:
-    return hashlib.sha256(raw).hexdigest()[:16]
-
-
 def _seconds(day: date) -> float:
     return datetime(day.year, day.month, day.day, tzinfo=UTC).timestamp()
 
 
 def start(idea: Hypothesis) -> float:
     return _seconds(idea.since)
+
+
+def years_since(first: float, now: float) -> float:
+    """A day more than needed. Asking for the exact moment loses the first bar now and then to
+    rounding, and then the same test counts as another one."""
+    return (now - first + 86_400) / (365.25 * 86_400)
 
 
 def cut(idea: Hypothesis, data: dict[str, Market]) -> dict[str, Market]:
@@ -84,16 +89,6 @@ def cut(idea: Hypothesis, data: dict[str, Market]) -> dict[str, Market]:
         if last - first < 2:
             raise FatalError(f"there are no prices of {symbol} from these days")
     return found
-
-
-def identity(data: dict[str, Market]) -> str:
-    raw = hashlib.sha256()
-    for symbol in sorted(data):
-        bars = data[symbol].bars
-        raw.update(symbol.encode())
-        for column in (bars.time, bars.open, bars.high, bars.low, bars.close, bars.spread):
-            raw.update(np.ascontiguousarray(column).tobytes())
-    return raw.hexdigest()[:16]
 
 
 class Notebook:
@@ -121,13 +116,13 @@ def examine(
     data = cut(idea, data)
     key = {
         "rule": idea.rule,
-        "data": identity(data),
-        "costs": _digest(config.costs.model_dump_json().encode()),
+        "data": of_prices(data),
+        "costs": digest(config.costs.model_dump_json().encode()),
         # The rule itself is code, often in a plugin, so a change there makes it another rule.
-        "code": _digest(inspect.getsource(get_strategy(idea.strategy)).encode()),
+        "code": digest(inspect.getsource(get_strategy(idea.strategy)).encode()),
         "version": __version__,
     }
-    earlier = notebook.rows()
+    earlier = [row for row in notebook.rows() if not row.get("is_final")]
     for row in earlier:
         if all(row.get(name) == value for name, value in key.items()):
             return {**row, "is_known": True}
@@ -135,6 +130,7 @@ def examine(
     row = {
         "time": now,
         "name": idea.name,
+        "what": {"strategy": idea.strategy, **idea.params, "symbols": idea.symbols},
         **key,
         "attempt": len(earlier) + 1,
         "passed": model.qualified,
@@ -145,19 +141,26 @@ def examine(
     return {**row, "is_known": False}
 
 
-def _judge(
-    idea: Hypothesis, data: dict[str, Market], config: Config, trials: int, now: float
-) -> StrategyModel:
+def trades_of(idea: Hypothesis, data: dict[str, Market], config: Config) -> Trades:
+    """What the rule did in all its markets, in the order in which the trades ended."""
     cls = get_strategy(idea.strategy)
     parts = []
     for symbol, market in data.items():
         place = MarketConfig(symbol=symbol, timeframe=idea.timeframe, strategies=[idea.strategy])
         parts.append(replay(cls(idea.params), place, market, config))
     every = join_trades(parts)
-    every = every[np.argsort(every.exit, kind="stable")]
+    return every[np.argsort(every.exit, kind="stable")]
+
+
+def _judge(
+    idea: Hypothesis, data: dict[str, Market], config: Config, trials: int, now: float
+) -> StrategyModel:
+    every = trades_of(idea, data, config)
     whole = MarketConfig(
         symbol="+".join(data), timeframe=idea.timeframe, strategies=[idea.strategy]
     )
-    matrix = block_matrix([every], _seconds(idea.since), _seconds(idea.until))
+    # A broker may know less than the file asks for. Empty years would look like losing ones.
+    first = min(float(market.bars.time[0]) for market in data.values())
+    matrix = block_matrix([every], first, _seconds(idea.until))
     # `own`: several markets on the same days are judged week by week, not trade by trade.
     return judge(idea.strategy, whole, config, every, matrix, trials, now, idea.params, own=every)

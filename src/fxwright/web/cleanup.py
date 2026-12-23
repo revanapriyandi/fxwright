@@ -28,7 +28,7 @@ PARTS = {
         ("agent.json", "summaries.json", "ai-health.json"),
     ),
     "models": Part(
-        ("models",), ("learned", "first_learned", "learning", "growth", "outlook:*"), ("charts",)
+        ("models",), ("learned", "tried", "learning", "growth", "outlook:*"), ("charts",)
     ),
     "prices": Part(files=("history.db*", "context.json", "calendar.json")),
     "playbook": Part(),
@@ -37,7 +37,7 @@ PARTS = {
 }
 # A practice account lives in our own files, so deleting its journal starts it over.
 _PRACTICE = Part((), ("process", "risk", "halt", "cash_flows"), ("practice.json",))
-_REST = ("logs", "alerts.json", "fxwright.db*")
+_REST = ("logs", "alerts.json", "fxwright.db*", "calendar", "ideas", "research.jsonl")
 
 
 def stored(path: Path, config: Config) -> dict[str, dict[str, float]]:

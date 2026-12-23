@@ -77,6 +77,24 @@ class Calendar:
         }
         write(self._cache, json.dumps(stored))
 
+    def _archive(self, now: float) -> None:
+        """One file a week with every forecast as it was before the release. Nobody offers them
+        later, and only the difference to the released figure is news."""
+        if self._cache is None or not self._events:
+            return
+        rows = [event._asdict() for event in self._events]
+        middle = datetime.fromtimestamp(rows[len(rows) // 2]["time"], UTC)
+        file = self._cache.parent / "calendar" / f"{middle:%G-W%V}.json"
+        kept = {}
+        if file.exists():
+            kept = {(r["time"], r["currency"], r["title"]): r for r in json.loads(read(file))}
+        rows = [
+            kept.get((r["time"], r["currency"], r["title"]), r) if r["time"] <= now else r
+            for r in rows
+        ]
+        file.parent.mkdir(parents=True, exist_ok=True)
+        write(file, json.dumps(rows, ensure_ascii=False))
+
     def refresh(self, now: float) -> None:
         if now - self._fetched >= _REFRESH:
             self._load()
@@ -97,6 +115,7 @@ class Calendar:
             ]
             self._fetched = now
             self._save()
+            self._archive(now)
         except Exception as exc:  # external source: anything can go wrong, never fatally
             log.warning("News calendar failed to load: %s", exc)
 

@@ -11,7 +11,7 @@ from fxwright.brain.core import Advice, Brain, StrategyModel
 from fxwright.brain.evidence import judge
 from fxwright.brain.forecast import AIForecast, Dataset, fit
 from fxwright.brain.forecast_data import features, outcomes
-from fxwright.brain.learning import _best, _known, count_trials, learn_all
+from fxwright.brain.learning import _best, _known, learn_all
 from fxwright.brain.replay import Trades, replay
 from fxwright.brain.statistics import cross_validate_choice, deflated_sharpe, weekly
 from fxwright.config import Config, CostConfig
@@ -38,12 +38,6 @@ def test_more_attempts_demand_stronger_evidence() -> None:
     scores = [deflated_sharpe(r, trials) for trials in (1, 10, 100)]
     assert scores == sorted(scores, reverse=True)
     assert deflated_sharpe(np.ones(50), 1) == 0.0  # no variance means no evidence
-
-
-def test_retraining_counts_as_extra_attempts(make_config: Callable[..., Config]) -> None:
-    config = make_config(EVERY)
-    assert count_trials(config, 0, 0) == 8
-    assert count_trials(config, 90 * 86_400, 0) == 32
 
 
 def test_cross_validation_separates_noise_from_a_real_winner() -> None:
@@ -143,7 +137,7 @@ def test_a_market_that_contradicts_the_others_does_not_qualify(
         entry = np.sort(rng.uniform(0, 4 * 365 * 86_400, count))
         zero = np.zeros(count)
         r = rng.normal(mean, 1.0, count)
-        return Trades(entry, entry + 3600, r, zero, np.zeros((count, 7)))
+        return Trades(entry, entry + 3600, r, zero, np.zeros((count, 7)), zero, zero)
 
     config = make_config(["ai_forecast"])
     every, good, bad = trades(0.3, 2_000), trades(0.3, 60), trades(-0.6, 60)
@@ -166,7 +160,7 @@ def test_staying_out_is_a_choice() -> None:
     def run(mean: float) -> Trades:
         r = np.random.default_rng(0).normal(mean, 1.0, 200)
         zero = np.zeros(200)
-        return Trades(zero, zero, r, zero, np.zeros((200, 7)))
+        return Trades(zero, zero, r, zero, np.zeros((200, 7)), zero, zero)
 
     assert _best([run(-0.3), run(-0.5)], 1.0) is None
     assert _best([run(-0.3), run(0.5)], 1.0) == 1

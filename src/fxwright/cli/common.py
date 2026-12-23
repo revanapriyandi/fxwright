@@ -71,6 +71,13 @@ def load_data(config: Config, synthetic: bool, to_learn: bool = False) -> Loaded
     return Loaded(data, context.table if context else empty_table(), pool)
 
 
+def beside_a_coin(stats: dict[str, float]) -> str:
+    return (
+        f"a random direction at the same moments: {stats['random_mean_r']:+.3f}R, and at least as "
+        f"good in {stats['random_as_good']:.0%} of the tries"
+    )
+
+
 def print_models(models: list[StrategyModel]) -> None:
     for m in models:
         s = m.stats
@@ -80,5 +87,7 @@ def print_models(models: list[StrategyModel]) -> None:
             f"(before costs {s['mean_r'] + s['mean_cost_r']:+.3f}R) pf={s['profit_factor']:.2f} "
             f"confidence={s['confidence']:.0%} loss={s['loss_probability']:.0%}"
         )
+        print(f"      {beside_a_coin(s)}")
+        print(f"      result {m.identity}, attempt {s['trials']:.0f}")
         if m.reasons:
             print(f"      {'; '.join(m.reasons)}")

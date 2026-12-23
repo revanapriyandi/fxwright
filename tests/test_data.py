@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import replace
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -203,3 +204,24 @@ def test_the_calendar_file_saves_downloads(tmp_path: Path) -> None:
     file.write_text("not json")
     Calendar("u", file, download).refresh(NOW)
     assert calls == ["u", "u"]
+
+
+def test_forecasts_are_kept_as_they_were_before_the_release(tmp_path: Path) -> None:
+    """Nobody can fetch them later, and a forecast changed after the release would be hindsight."""
+    told = [dict(row) for row in EVENTS]
+    when = datetime.fromisoformat(EVENTS[0]["date"]).timestamp()
+    calendar = Calendar("u", tmp_path / "calendar.json", lambda url: json.dumps(told).encode())
+
+    def refresh(now: float, forecast: str) -> str:
+        told[0]["forecast"] = forecast
+        calendar.refresh(now)
+        files = list((tmp_path / "calendar").glob("*.json"))
+        assert [file.stem for file in files] == [f"{datetime.fromtimestamp(when, UTC):%G-W%V}"]
+        rows = json.loads(files[0].read_text(encoding="utf-8"))
+        assert len(rows) == len(EVENTS)
+        return str(next(r["forecast"] for r in rows if r["title"] == EVENTS[0]["title"]))
+
+    day = 86_400
+    assert refresh(when - 2 * day, "1.0%") == "1.0%"
+    assert refresh(when - day, "1.2%") == "1.2%"
+    assert refresh(when + day, "9.9%") == "1.2%"

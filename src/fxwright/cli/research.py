@@ -4,29 +4,43 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import time
 from dataclasses import asdict
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from fxwright.ai import route
 from fxwright.backtest import run_backtest
 from fxwright.brain import hypothesis
 from fxwright.brain.again import compare
 from fxwright.brain.chance import CAUTION
+from fxwright.brain.final import final_look
+from fxwright.brain.ideas import suggest
 from fxwright.brain.learning import learn_all
 from fxwright.brain.mind import key_of
 from fxwright.brokers import create_broker
+from fxwright.brokers.base import names_at
 from fxwright.charts import learning_chart
-from fxwright.cli.common import Add, load_data, open_history, open_store, print_models
+from fxwright.cli.common import (
+    Add,
+    beside_a_coin,
+    load_data,
+    open_history,
+    open_store,
+    print_models,
+)
 from fxwright.config import load_config
-from fxwright.domain import TIMEFRAMES
+from fxwright.domain import TIMEFRAMES, FatalError
 from fxwright.service import (
     Learner,
     SingleInstance,
+    count_attempts,
     load_models,
     save_models,
 )
-from fxwright.team import LEAN, leans
+from fxwright.team import KEPT, LEAN, early_closes, leans
 
 _FEW = 30
 
@@ -37,7 +51,8 @@ def learn(args: argparse.Namespace) -> int:
     try:
         store, now = open_store(config), time.time()
         data, context, pool = load_data(config, args.synthetic, to_learn=True)
-        models = learn_all(config, data, context, now, store.get("first_learned"), pool)
+        trials = None if args.synthetic else count_attempts(config, store, now)
+        models = learn_all(config, data, context, now, trials, pool)
         print_models(models)
         folder = config.data_dir / "charts" / ("synthetic" if args.synthetic else "")
         for symbol in data:
@@ -79,8 +94,13 @@ def decisions(args: argparse.Namespace) -> int:
             known = leans(store, agent.removeprefix(LEAN))
             text = f"right {known['right']} of {known['judged']} times, guessing: half"
             print(f"  {agent:<34} {text} ({known['against_guessing']})")
-        elif r:
+        elif r and agent != KEPT:
             print(f"  {agent:<34} {_summary(r)}")
+    closed = early_closes(store)
+    if closed.all:
+        print("\nPositions that the AI closed early, had they been kept from then on:")
+        print(f"  {'all':<34} {_summary(closed.all)}")
+        print(f"  {'within two bars and the noise':<34} {_summary(closed.noise)}")
     lead = next((m for m in config.team.members if m.role == "decide" and m.enabled), None)
     claims = store.claims(key_of(lead)) if lead else []
     print(f"\nThe AI's decisions again, under other rules. {len(claims)} of them named a chance.")
@@ -99,18 +119,46 @@ def decisions(args: argparse.Namespace) -> int:
 
 def research(args: argparse.Namespace) -> int:
     """Test an idea that was written down before, once."""
-    config, idea = load_config(args.config), hypothesis.load(args.file)
+    config = load_config(args.config)
     broker, history = create_broker(config), open_history(config)
     now = time.time()
+    notebook = hypothesis.Notebook(config.data_dir / hypothesis.NOTEBOOK)
+    today = datetime.fromtimestamp(now, UTC).date()
     broker.connect()
     try:
-        years = (now - hypothesis.start(idea)) / (365.25 * 86_400)
+        file = args.file
+        if file is None:
+            if args.final:
+                raise FatalError("Name the file of the idea.")
+            wait = config.brain.llm.timeout_seconds
+            model = route(config, os.environ.get, "trade", wait)
+            offered = names_at(broker.symbols(), config.brain.learning.learn_from, set())
+            file = suggest(model, config.data_dir / "ideas", offered, notebook, today)
+            print(f"The AI wrote down {file}:\n\n{file.read_text(encoding='utf-8')}")
+        idea = hypothesis.load(file)
+        years = hypothesis.years_since(hypothesis.start(idea), now)
         data = {s: history.update(broker, s, idea.timeframe, years) for s in idea.symbols}
     finally:
         broker.close()
-    notebook = hypothesis.Notebook(config.data_dir / "research.jsonl")
-    print(_verdict(hypothesis.examine(idea, data, config, notebook, now)))
+    if args.final:
+        print(_final(final_look(idea, data, config, notebook, today, now)))
+    else:
+        print(_verdict(hypothesis.examine(idea, data, config, notebook, now)))
     return 0
+
+
+def _final(row: dict[str, Any]) -> str:
+    s, (first, last) = row["stats"], row["days"]
+    word = "It holds" if row["passed"] else "It does not hold"
+    lines = [
+        f"{word}: {row['name']} on the days after its test, {first} to {last}",
+        f"      {s['trades']:.0f} trades, {s['mean_r'] + s['mean_cost_r']:+.3f}R before costs, "
+        f"{s['mean_r']:+.3f}R after, confidence {s['confidence']:.0%}",
+        *(f"      {reason}" for reason in row["reasons"]),
+    ]
+    if row["is_known"]:
+        lines.append("      This is the kept result. Those days can prove something only once.")
+    return "\n".join(lines)
 
 
 def _verdict(row: dict[str, Any]) -> str:
@@ -122,11 +170,20 @@ def _verdict(row: dict[str, Any]) -> str:
         f"{s['mean_r']:+.3f}R after, confidence {s['confidence']:.0%}",
         *(f"      {reason}" for reason in row["reasons"]),
     ]
+    if "random_mean_r" in s:
+        lines.insert(2, f"      {beside_a_coin(s)}")
     if row["is_known"]:
         lines.append("      This rule was tested on these prices before. It does not count again.")
     if row["passed"]:
-        lines.append("      Next: add the strategy to a market. It is written down, not traded,")
-        lines.append("      until learning on that market finds the same.")
+        lines.append(
+            "      Next: once enough days have passed since, look at them with --final, which"
+        )
+        lines.append(
+            "      --final, which works only once. Then add the strategy to a market. It is"
+        )
+        lines.append(
+            "      written down, not traded, until learning on that market finds the same."
+        )
     return "\n".join(lines)
 
 
@@ -151,7 +208,10 @@ def register(add: Add) -> None:
     command.add_argument("--balance", type=float, default=1000.0)
     add("decisions", decisions, "what became of every view, and the AI's under other rules")
     command = add("research", research, "test an idea written down in a file, once")
-    command.add_argument("file", type=Path)
+    text = "the idea; without it, the AI writes one down, and that one is tested"
+    command.add_argument("file", type=Path, nargs="?", help=text)
+    text = "one last look at an idea that passed, on the days after its test"
+    command.add_argument("--final", action="store_true", help=text)
     command = add("import", import_bars, "add third-party bars (CSV, UTC) to the training archive")
     command.add_argument("symbol")
     command.add_argument("timeframe", choices=sorted(TIMEFRAMES))

@@ -7,7 +7,7 @@ could have been, and judged by the same prices and costs, whether they were carr
 from __future__ import annotations
 
 import math
-from typing import Any
+from typing import Any, NamedTuple
 
 import numpy as np
 
@@ -28,6 +28,7 @@ _LEANS_NEEDED = 30
 HOLD_BARS = 120  # after so many bars a view is settled at the price of that moment
 STRATEGY_VIEW = "strategy:"  # what a strategy would have done, before its name
 KEPT = "kept"  # what became of a position that was closed early, had it been kept
+_NOISE_BARS, _NOISE_MOVE = 2, 0.5  # the first bars, and this part of a usual one from the entry
 _BENCH = "bench"
 _BACK_AFTER = 20  # views that have to be good on the whole
 _CAREFUL_TRADES, _CAREFUL_SHARE = 10, 0.5  # after it is back
@@ -49,6 +50,30 @@ def settle_by_bars(store: Store, symbol: str, bars: Bars, seconds: int) -> None:
     for id, bet in store.open_views(symbol):
         if (r := outcome(bet, bars, seconds)) is not None:
             store.settle_view(id, r, float(bars.time[-1]) + seconds)
+
+
+class EarlyCloses(NamedTuple):
+    """What positions closed by the AI would have made from then on. Above 0: keeping was better."""
+
+    all: list[float]
+    noise: list[float]  # closed soon after the start, while the price had hardly moved
+
+
+def early_closes(store: Store) -> EarlyCloses:
+    found = EarlyCloses([], [])
+    for view in store.views(KEPT):
+        if view["r"] is None:
+            continue
+        found.all.append(view["r"])
+        thought = store.thought(view["thought"])
+        known = thought["body"]["known"] if thought else {}
+        position, usual = known.get("open_position"), known.get("usual_bar_range")
+        if not position or not usual:
+            continue
+        bars = position["opened_hours_ago"] * 3600 / TIMEFRAMES[known["bar_length"]]
+        if bars <= _NOISE_BARS and abs(view["price"] - position["entry"]) <= _NOISE_MOVE * usual:
+            found.noise.append(view["r"])
+    return found
 
 
 def _spread(rows: list[Any]) -> float:

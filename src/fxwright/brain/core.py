@@ -36,6 +36,7 @@ class StrategyModel:
     stats: dict[str, float] = field(default_factory=dict)
     reasons: list[str] = field(default_factory=list)
     oos: list[list[float]] = field(default_factory=list)  # [time, R] of every unseen-data trade
+    identity: str = ""  # of the prices, settings and code it came from
 
 
 class Candidate(NamedTuple):

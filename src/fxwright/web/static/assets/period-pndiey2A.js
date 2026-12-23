@@ -1,0 +1,1 @@
+import{ot as e}from"./index-CcYVVY3M.js";var t=e(`30`,`fxwright-period`);export{t};

@@ -14,10 +14,12 @@ from itertools import pairwise
 
 import numpy as np
 
+from fxwright.brain import attempts
 from fxwright.brain import meta as meta_filter
 from fxwright.brain.core import StrategyModel
 from fxwright.brain.evidence import block_matrix, judge
 from fxwright.brain.forecast import AIForecast, Dataset, Forecaster, fit
+from fxwright.brain.identity import of_code, of_prices, of_settings
 from fxwright.brain.market_state import CONTEXT_BARS
 from fxwright.brain.replay import Trades, join_trades, replay
 from fxwright.brain.strategies import Strategy, get_strategy
@@ -27,9 +29,6 @@ from fxwright.data.context import ContextTable, empty_table
 from fxwright.domain import TIMEFRAMES, FloatArray
 
 _MIN_TRAIN = 20
-
-
-_MONTH = 30 * 86_400
 
 
 def _score(r: FloatArray) -> float:
@@ -164,15 +163,10 @@ def learn_forecast(
     ]
 
 
-def count_trials(config: Config, now: float, first_learned: float) -> int:
-    """How many attempts luck has had.
-
-    Every strategy on every market counts, with and without its meta filter. Retraining tries
-    again on mostly the same data, so each month of new data counts as one more full round.
-    """
-    # ponytail: a round per month is a judgement call; estimate the correlation if it matters.
-    candidates = 2 * sum(len(m.strategies) for m in config.markets)
-    return candidates * (1 + int(max(now - first_learned, 0) / _MONTH))
+def _identity(config: Config, data: Mapping[str, Market], strategy: str, timeframe: str) -> str:
+    brain, flat = config.brain, config.risk.close_before_weekend
+    rules = (config.costs.model_dump(), brain.learning.model_dump(), brain.max_spread_to_stop, flat)
+    return of_settings(of_prices(data), of_code(), strategy, timeframe, rules)
 
 
 def learn_all(
@@ -180,18 +174,19 @@ def learn_all(
     data: dict[str, Market],
     context: ContextTable,
     now: float,
-    first_learned: float | None = None,
+    trials: int | None = None,
     pool: Mapping[str, Mapping[str, Market]] | None = None,
 ) -> list[StrategyModel]:
     """`data` holds the traded markets, `pool` more markets to learn from, by timeframe."""
-    trials = count_trials(config, now, now if first_learned is None else first_learned)
+    trials = trials or attempts.count(config, {}, now)
     forecasts: dict[str, StrategyModel] = {}
     with_forecast = [m for m in config.markets if AIForecast.name in m.strategies]
     for timeframe in dict.fromkeys(m.timeframe for m in with_forecast):
         traded = [m for m in with_forecast if m.timeframe == timeframe]
         together = {**(pool or {}).get(timeframe, {}), **{m.symbol: data[m.symbol] for m in traded}}
         learned = learn_forecast(traded, together, config, context, trials, now)
-        forecasts |= {model.symbol: model for model in learned}
+        name = _identity(config, together, AIForecast.name, timeframe)
+        forecasts |= {model.symbol: replace(model, identity=name) for model in learned}
     models = []
     for market in config.markets:
         for name in market.strategies:
@@ -199,5 +194,8 @@ def learn_all(
             if cls is AIForecast:
                 models.append(forecasts[market.symbol])
             else:
-                models.append(learn_rules(cls, market, data[market.symbol], config, trials, now))
+                mine = data[market.symbol]
+                model = learn_rules(cls, market, mine, config, trials, now)
+                named = _identity(config, {market.symbol: mine}, name, market.timeframe)
+                models.append(replace(model, identity=named))
     return models

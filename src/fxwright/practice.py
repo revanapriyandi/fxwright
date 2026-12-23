@@ -5,6 +5,7 @@ from __future__ import annotations
 import time
 from collections.abc import Callable
 
+from fxwright.brain import attempts
 from fxwright.brain.core import Brain
 from fxwright.brain.learning import learn_all
 from fxwright.brokers.practice import PracticeBroker
@@ -31,9 +32,9 @@ def fill(config: Config, store: Store, days: int, say: Callable[[str], None] = p
         m.symbol: Market(broker.bars(m.symbol, m.timeframe, 12_000), broker.spec(m.symbol))
         for m in config.markets
     }
-    models = learn_all(config, data, empty_table(), clock[0], clock[0])
+    models = learn_all(config, data, empty_table(), clock[0])
     save_models(store, models, "practice", clock[0])  # the bot will learn again when it starts
-    store.set("first_learned", clock[0])
+    store.set(attempts.KEY, attempts.add(config, {}, clock[0]))
 
     say(f"Trading {days} simulated days")
     brain = Brain(config, needs_proof=False)

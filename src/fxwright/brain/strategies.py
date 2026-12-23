@@ -25,7 +25,7 @@ class Setup(NamedTuple):
 class Strategy(ABC):
     name: ClassVar[str]
     regimes: ClassVar[frozenset[str]]
-    max_hold_bars: ClassVar[int]
+    max_hold_bars: int
     longest_bar: ClassVar[int] = 86_400  # seconds; on longer bars its pattern cannot appear
     # Parameter choices tried while learning. Small on purpose: the more combinations, the
     # easier it is to find a fluke.
@@ -46,6 +46,7 @@ class Strategy(ABC):
 
 
 STRATEGIES: dict[str, type[Strategy]] = {}
+_IDEAS: dict[str, type[Strategy]] = {}  # only for `fxwright research`, and offered nowhere else
 
 
 def strategy(cls: type[Strategy]) -> type[Strategy]:
@@ -53,9 +54,14 @@ def strategy(cls: type[Strategy]) -> type[Strategy]:
     return cls
 
 
+def idea(cls: type[Strategy]) -> type[Strategy]:
+    _IDEAS[cls.name] = cls
+    return cls
+
+
 def get_strategy(name: str) -> type[Strategy]:
     try:
-        return STRATEGIES[name]
+        return {**_IDEAS, **STRATEGIES}[name]
     except KeyError:
         known = ", ".join(sorted(STRATEGIES))
         raise FatalError(f"Unknown strategy '{name}'. Available: {known}") from None

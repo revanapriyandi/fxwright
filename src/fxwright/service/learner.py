@@ -13,7 +13,9 @@ from multiprocessing.connection import Connection
 from typing import Any
 
 from fxwright import __version__
+from fxwright.brain import attempts
 from fxwright.brain.core import StrategyModel
+from fxwright.brain.hypothesis import NOTEBOOK, Notebook
 from fxwright.brain.learning import learn_all
 from fxwright.brokers.base import Broker
 from fxwright.brokers.sim import Market
@@ -34,15 +36,23 @@ def _learn_worker(
     data: dict[str, Market],
     context: ContextTable,
     now: float,
-    first_learned: float,
+    trials: int,
     pool: Pool,
 ) -> None:
     try:
         for module in config.plugins:
             importlib.import_module(module)
-        conn.send(learn_all(config, data, context, now, first_learned, pool))
+        conn.send(learn_all(config, data, context, now, trials, pool))
     except Exception as exc:
         conn.send(f"{type(exc).__name__}: {exc}")
+
+
+def count_attempts(config: Config, store: Store, now: float) -> int:
+    """Writes down what is about to be tried, and tells how many attempts that makes."""
+    tried = attempts.add(config, store.get(attempts.KEY) or {}, now)
+    store.set(attempts.KEY, tried)
+    researched = len(Notebook(config.data_dir / NOTEBOOK).rows())
+    return attempts.count(config, tried, now, researched)
 
 
 class Learner:
@@ -104,15 +114,12 @@ class Learner:
             data[m.symbol] = self._history.update(broker, m.symbol, m.timeframe, years)
             fetched(m.symbol, len(data[m.symbol].bars))
         pool = fetch_pool(self._config, broker, self._history, alive)
-        first = self._store.get("first_learned")
-        if first is None:
-            first = now
-            self._store.set("first_learned", now)
+        trials = count_attempts(self._config, self._store, now)
         spawn = mp.get_context("spawn")
         self._conn, child = spawn.Pipe(duplex=False)
         self._process = spawn.Process(
             target=_learn_worker,
-            args=(child, self._config, data, context, now, first, pool),
+            args=(child, self._config, data, context, now, trials, pool),
             daemon=True,
         )
         self._process.start()

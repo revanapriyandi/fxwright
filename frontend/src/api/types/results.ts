@@ -42,6 +42,8 @@ export interface Model {
   qualified: boolean;
   created: number;
   gate: Gate[];
+  /** The last two are missing until a model of an older version has learned again. */
+  stats: { mean_r: number; random_mean_r?: number; random_as_good?: number };
   curve: [time: number, total: number][];
   importance: Record<string, number>;
 }

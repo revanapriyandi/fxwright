@@ -50,6 +50,25 @@ def weekly(times: FloatArray, r: FloatArray) -> FloatArray:
     return np.bincount(week, weights=r).astype(float)
 
 
+def against_random(
+    r: FloatArray, other: FloatArray, side: FloatArray, tries: int = 1_000
+) -> tuple[float, float]:
+    """What a coin would have earned at the same moments, and how often it did at least as well.
+
+    `other` holds the results of the opposite direction. The coin buys as often as the strategy did,
+    so a habit of buying in a rising market does not look like skill.
+    """
+    # ponytail: one coin per trade; markets that move together need one per day to be exact.
+    if not len(r):
+        return 0.0, 1.0
+    buys = float((side > 0).mean())
+    same = np.where(side > 0, buys, 1 - buys)
+    rng = np.random.default_rng(0)
+    means = [float(np.where(rng.random(len(r)) < same, r, other).mean()) for _ in range(tries)]
+    as_good = np.array(means) >= float(r.mean()) - 1e-12
+    return float((same * r + (1 - same) * other).mean()), float(as_good.mean())
+
+
 def cross_validate_choice(matrix: FloatArray) -> tuple[float, float]:
     """Combinatorially symmetric cross-validation (CSCV) of "pick the best parameters".
 

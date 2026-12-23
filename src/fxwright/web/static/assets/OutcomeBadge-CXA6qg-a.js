@@ -1,0 +1,1 @@
+import{t as e}from"./outcomes-BAYxVY56.js";import{Bn as t,yo as n}from"./index-CcYVVY3M.js";var r=n();function i({value:n}){let[i,a]=e[n]??[`off`,n];return r.jsx(t,{tone:i,text:a})}export{i as t};

@@ -11,6 +11,7 @@ from fxwright.brain.core import StrategyModel
 from fxwright.brain.experience import is_failing
 from fxwright.brain.replay import Trades
 from fxwright.brain.statistics import (
+    against_random,
     cross_validate_choice,
     deflated_sharpe,
     max_drawdown,
@@ -47,6 +48,7 @@ def judge(
     rules, r = config.brain.learning, oos.r
     pbo, loss = cross_validate_choice(matrix)
     stressed = float((r - _COST_STRESS * oos.cost).mean()) if len(r) else 0.0
+    coin, coin_as_good = against_random(r, oos.other, oos.side)
     stats = {
         "trades": float(len(r)),
         "mean_r": float(r.mean()) if len(r) else 0.0,
@@ -58,6 +60,10 @@ def judge(
         "confidence": deflated_sharpe(r if own is None else weekly(oos.entry, r), trials),
         "loss_probability": loss,
         "overfit_probability": pbo,
+        # Shown beside the result, and no demand: some patterns are right about when, not where to.
+        "random_mean_r": coin,
+        "random_as_good": coin_as_good,
+        "trials": float(trials),
     }
     reasons = []
     if own is not None:

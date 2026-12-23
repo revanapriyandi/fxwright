@@ -3,12 +3,32 @@ import type { ReactElement } from 'react';
 
 import type { Model } from '@/api/types';
 import { TimeChart } from '@/components/charts/TimeChart';
-import { formatDate, formatMonth, formatNumber } from '@/lib/format';
+import {
+  formatDate,
+  formatMonth,
+  formatNumber,
+  formatPercent,
+  formatR,
+} from '@/lib/format';
 import { t } from '@/lib/i18n';
 import { strategyColor } from '@/lib/names';
 import { cn } from '@/lib/utils';
 
 import { DEMANDS } from './demandTexts';
+
+/** Luck beside skill: the same moments, with the direction left to a coin. */
+function BesideACoin({ stats }: Pick<Model, 'stats'>): ReactElement | null {
+  const { mean_r, random_mean_r: coin, random_as_good: asGood } = stats;
+  if (coin === undefined || asGood === undefined) return null;
+  return (
+    <p className="text-xs leading-relaxed text-muted-foreground">
+      {t(
+        'It made {own} per trade. A random direction at the same moments made {coin}, and was at least as good in {pct} of the tries.',
+        { own: formatR(mean_r), coin: formatR(coin), pct: formatPercent(asGood * 100) },
+      )}
+    </p>
+  );
+}
 
 /** A strategy on prices it had never seen, and how it did against each demand. */
 export function StrategyDetail({ model }: { model: Model }): ReactElement {
@@ -31,6 +51,7 @@ export function StrategyDetail({ model }: { model: Model }): ReactElement {
           },
         ]}
       />
+      <BesideACoin stats={model.stats} />
       <ul className="grid gap-2 text-sm">
         {model.gate.map(({ id, value, need, ok }) => {
           const demand = DEMANDS[id];

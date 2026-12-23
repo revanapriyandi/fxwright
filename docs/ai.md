@@ -59,7 +59,9 @@ when you change the model or the instructions of the decision maker. An order th
 chat, or place by hand, does not pass this gate: that decision is yours.
 
 `fxwright decisions` replays the recorded views with other pauses, with and without the gate, and shows
-the latest 30% apart. It asks no AI, so it says nothing about other prompts or models.
+the latest 30% apart. It asks no AI, so it says nothing about other prompts or models. For positions that
+the AI closed early it shows what keeping them would have made, and apart from that the ones closed
+within two bars and half a usual bar from the entry. A rule against such closes waits for that number.
 
 ## Does it know anything?
 

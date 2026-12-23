@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from fxwright.brain.hypothesis import Hypothesis, Notebook, examine, load
+from fxwright.brain.hypothesis import Hypothesis, Notebook, examine, load, start, years_since
 from fxwright.brokers.sim import Market
 from fxwright.cli.main import main
 from fxwright.config import Config
@@ -128,6 +128,15 @@ def test_the_command_tests_once_and_remembers(
         assert main(["-c", str(config), "research", str(file)]) == 0
     first, second = capsys.readouterr().out.split("Follow the trend")[1:]
     assert "before costs" in first
+    assert "a random direction at the same moments" in first
     assert "was tested on these prices before" not in first
     assert "was tested on these prices before" in second
     assert len((tmp_path / "data" / "research.jsonl").read_text().splitlines()) == 1
+    assert main(["-c", str(config), "research", str(file), "--final"]) != 0  # it did not pass
+    assert "Only an idea that passed" in "".join(capsys.readouterr())
+
+
+def test_the_first_day_is_never_lost_to_rounding() -> None:
+    first = start(idea())
+    for now in range(1_798_000_000, 1_798_002_000):
+        assert now + 0.123 - years_since(first, now + 0.123) * 365.25 * 86_400 < first - 3600
