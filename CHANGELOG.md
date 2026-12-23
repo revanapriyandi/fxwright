@@ -36,6 +36,9 @@ forecaster, the evidence gate, global context, charts and unattended operation.
   judged instead. `fxwright decisions` shows all records, and the AI's under other rules.
 - Every agent says at each look where it thinks the price goes first, also while it waits. Nothing is
   traded on it, and its card shows whether that is better than guessing.
+- With `team.guess_elsewhere` it also says so in the markets that the model learns from, without trading
+  them. That shows three to four times sooner whether it knows anything.
+- Fixed: guesses of the same day counted as separate proof, although markets move together.
 - Fixed: a view from the middle of a bar was judged by the whole bar, prices before it included.
 - `fxwright research` tests an idea that was written down in a file, once, with the evidence gate. Every
   attempt is kept, and makes the next proof harder.

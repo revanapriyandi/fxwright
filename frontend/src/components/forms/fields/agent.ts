@@ -40,6 +40,14 @@ export const THINKING: Field[] = [
     step: 5,
   },
   {
+    path: 'team.guess_elsewhere',
+    label: t('Also guess in markets nobody trades'),
+    help: t(
+      'The decision maker says where the price goes first in the markets the model learns from. Nothing is traded there. It shows three to four times sooner whether the AI knows anything, and takes about thirty more questions a day.',
+    ),
+    kind: 'switch',
+  },
+  {
     path: 'brain.llm.timeout_seconds',
     label: t('Longest time for one decision'),
     help: t('An answer that takes longer is dropped, and nothing opens on that bar.'),

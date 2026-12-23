@@ -54,6 +54,21 @@ nothing was traded. Once its doubts have proved right it counts by itself. *At o
 *Only watch* never lets it count. Changing its role, model or instructions starts a new trial,
 because it is another agent then. *Try it now* shows its answer before you save.
 
+## Does it know where the price goes?
+
+Waiting is the usual answer, so the trades alone say little about an AI. At every look it therefore
+also names a direction: does the price move by one usual bar up or down first? Guessing is right half
+of the time. Nothing is traded on it, and the card of the agent shows the count.
+
+Three markets on H4 decide about 135 such answers a month. With *Also guess in markets nobody trades*
+(*Settings > AI > Decision*, `team.guess_elsewhere`) the decision maker is asked about the markets of
+`brain.learning.learn_from` as well, whenever its last guess there is decided. In simulations on 14
+currency pairs, 2019 to 2026, that made about 630 answers a month. An AI that is right in 57 of 100
+cases was recognised within a month in 90% of the runs, instead of 48%.
+
+These markets move together, so the answers of one day count as one group. Counted one by one, an AI
+without any skill looked better than guessing in up to 15% of the runs. Now it is 4 to 8%.
+
 ## The decision map
 
 *Decision map* takes any earlier decision apart. Support is on the left, doubt on the right. All

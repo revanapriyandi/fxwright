@@ -78,3 +78,10 @@ def test_a_trade_without_a_target_ends_at_its_stop_only() -> None:
     trade = broker.closed_trade(1)
     assert trade is not None
     assert trade.pnl < 0
+
+
+def test_a_market_without_prices_is_named() -> None:
+    sim = broker((1.1, 1.1, 1.1, 1.1))
+    for ask in (sim.tick, lambda symbol: sim.bars(symbol, "H1", 5)):
+        with pytest.raises(FatalError, match="no prices for GBPUSD"):
+            ask("GBPUSD")

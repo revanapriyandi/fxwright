@@ -1,1 +1,0 @@
-import{ot as e}from"./index-CaMdp9Fv.js";var t=e(`30`,`fxwright-period`);export{t};

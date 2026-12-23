@@ -49,6 +49,8 @@ export interface AgentRecord extends Member {
   leans: {
     judged: number;
     right: number;
+    /** How many markets these answers are about, the ones nobody trades included. */
+    markets: number;
     named_on_average: number | null;
     against_guessing: 'better' | 'worse' | 'unclear' | 'too few';
   };

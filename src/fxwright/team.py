@@ -9,13 +9,15 @@ from __future__ import annotations
 import math
 from typing import Any
 
+import numpy as np
+
 from fxwright.brain.chance import CAUTION, corrected, expected, running_cost, separate, trust
 from fxwright.brain.core import Brain
-from fxwright.brain.experience import Bet, Opinion
+from fxwright.brain.experience import Bet, Opinion, outcome, touched
 from fxwright.brain.graph import problems
 from fxwright.brain.mind import Answer, key_of
 from fxwright.config import Config
-from fxwright.domain import TIMEFRAMES, Position, Signal, SymbolSpec, Tick
+from fxwright.domain import TIMEFRAMES, Bars, Position, Signal, SymbolSpec, Tick
 from fxwright.execution import Notify
 from fxwright.intent import record
 from fxwright.store import Store
@@ -35,11 +37,37 @@ def voice_of(key: str) -> str:
     return f"agent:{key}"
 
 
+def settle_by_price(store: Store, symbol: str, tick: Tick, now: float) -> None:
+    """A view is decided the moment the price gets there, not a bar later."""
+    for id, bet in store.open_views(symbol):
+        if (r := touched(bet, tick)) is not None:
+            store.settle_view(id, r, now)
+
+
+def settle_by_bars(store: Store, symbol: str, bars: Bars, seconds: int) -> None:
+    """Catches what happened while nobody watched."""
+    for id, bet in store.open_views(symbol):
+        if (r := outcome(bet, bars, seconds)) is not None:
+            store.settle_view(id, r, float(bars.time[-1]) + seconds)
+
+
+def _spread(rows: list[Any]) -> float:
+    """How far luck alone moves the number of right answers, one standard error.
+
+    Markets move together: when the dollar rises, one idea is right in ten of them. So the answers
+    of a day count as one group. Taken as independent, 14 markets let an AI without any skill look
+    better than guessing in up to 15% of our simulations instead of 5%. This way it was 4 to 8%.
+    """
+    _, day = np.unique([v["time"] // 86_400 for v in rows], return_inverse=True)
+    sums = np.bincount(day, weights=[0.5 if v["r"] > 0 else -0.5 for v in rows])
+    return math.sqrt(max(float((sums**2).sum()), len(rows) / 4))
+
+
 def leans(store: Store, key: str) -> dict[str, Any]:
     """How often an agent knew where the price goes first. Guessing is right half of the time."""
     rows = [v for v in store.views(LEAN + key) if v["r"] is not None and v["action"] != "wait"]
     count, right = len(rows), sum(v["r"] > 0 for v in rows)
-    errors = (right - count / 2) / math.sqrt(count / 4) if count else 0.0
+    errors = (right - count / 2) / _spread(rows) if count else 0.0
     verdict = "unclear"
     if count < _LEANS_NEEDED:
         verdict = "too few"
@@ -49,6 +77,7 @@ def leans(store: Store, key: str) -> dict[str, Any]:
     return {
         "judged": count,
         "right": right,
+        "markets": len({v["symbol"] for v in rows}),
         "named_on_average": round(sum(named) / len(named), 2) if named else None,
         "against_guessing": verdict,
     }
@@ -166,13 +195,14 @@ class Team:
         id = self._store.log_thought(now, answer.symbol, action, result, body)
         seconds = TIMEFRAMES.get(str(answer.known.get("bar_length")), 3600)
         if tick is not None:
-            self._write_leans(answer, tick, now, now + _LEAN_BARS * seconds)
+            self.write_leans(answer, tick, now)
             self._write_views(id, answer, tick, now, now + HOLD_BARS * seconds, held, result)
         return id
 
-    def _write_leans(self, answer: Answer, tick: Tick, now: float, expires: float) -> None:
+    def write_leans(self, answer: Answer, tick: Tick, now: float) -> None:
         """One at a time per agent and market: the next one starts when the last is decided."""
         room = float(answer.known.get("usual_bar_range") or 0.0)
+        expires = now + _LEAN_BARS * TIMEFRAMES.get(str(answer.known.get("bar_length")), 3600)
         for one in answer.said:
             told = one.answer if one.role != "research" and one.answer else {}
             side = {"buy": 1, "sell": -1}.get(told.get("lean", "none"), 0)

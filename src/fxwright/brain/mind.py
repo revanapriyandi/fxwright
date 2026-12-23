@@ -251,6 +251,8 @@ class Mind:
         self._connect = connect_member or (lambda _: connect())
         self._answers: queue.Queue[Answer] = queue.Queue()
         self._thinking: set[str] = set()
+        self._guesses: queue.Queue[Answer] = queue.Queue()
+        self.is_guessing = False
         self._briefs: dict[str, list[dict[str, Any]]] = {}  # the same news is read once
         self._latest: dict[tuple[str, str], tuple[float, list[dict[str, Any]]]] = {}
 
@@ -276,6 +278,29 @@ class Mind:
             self._thinking.discard(answer.symbol)
             found.append(answer)
         return found
+
+    def guess(self, symbol: str, facts: dict[str, Any]) -> None:
+        """Ask only the one who decides, about a market that nobody trades. One at a time."""
+        self.is_guessing = True
+        threading.Thread(target=self._guess, args=(symbol, facts), daemon=True).start()
+
+    def guesses(self) -> list[Answer]:
+        found = []
+        while not self._guesses.empty():
+            found.append(self._guesses.get())
+            self.is_guessing = False
+        return found
+
+    def _guess(self, symbol: str, facts: dict[str, Any]) -> None:
+        started, known, said = time.monotonic(), dict(facts), []
+        try:
+            known |= self._about(symbol)
+            events = known.get("world", {}).get("high_impact_events", [])
+            known["news_plans"] = plans(known, events, time.time())
+            said = [self._ask(member, known) for member in self._for(symbol, "decide")]
+        except Exception:
+            log.exception("Guessing about %s failed", symbol)
+        self._guesses.put(Answer(symbol, None, "", time.monotonic() - started, known, said))
 
     def _for(self, symbol: str, *roles: str) -> list[TeamMember]:
         here = [m for m in self.members if not m.markets or symbol in m.markets]
@@ -349,14 +374,17 @@ class Mind:
             shown = {"vote": said.answer["action"], "feeling": said.answer["feeling"]}
             self.live.step(symbol, said.id, "done", text, **shown)
 
-    def _judge(self, symbol: str, member: TeamMember, known: dict[str, Any]) -> Said:
+    def _ask(self, member: TeamMember, known: dict[str, Any]) -> Said:
         told, language = self._rules(), self._language()
 
         def use(model: Model) -> Verdict | None:
             return ask(model, member, known, told, language)
 
+        return self._timed(member, use)[0]
+
+    def _judge(self, symbol: str, member: TeamMember, known: dict[str, Any]) -> Said:
         self.live.step(symbol, member.id, "working")
-        said = self._timed(member, use)[0]
+        said = self._ask(member, known)
         self._tell(symbol, said)
         return said
 

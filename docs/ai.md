@@ -163,7 +163,7 @@ evidence page therefore show the strategies only. Judge the AI by its record in 
 ## Cost and privacy
 
 One decision is one question per agent. Two markets, looked at every ten minutes, make about 290
-questions a day, and news and your own agents add to that. Raise `team.look_minutes` when your plan
-runs out. Every question sends prices,
+questions a day, and news and your own agents add to that. `team.guess_elsewhere` adds about 30.
+Raise `team.look_minutes` when your plan runs out. Every question sends prices,
 positions, results and settings to the provider you chose, but never passwords or keys. Articles and
 headlines are text by strangers. The prompt says so, but the limits in code are what protects you.

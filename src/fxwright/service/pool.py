@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 
 from fxwright.brain.forecast import AIForecast
-from fxwright.brokers.base import Broker
+from fxwright.brokers.base import Broker, names_at
 from fxwright.brokers.sim import Market
 from fxwright.config import Config
 from fxwright.data.history import History
@@ -14,16 +14,6 @@ from fxwright.domain import BrokerError, FatalError
 
 log = logging.getLogger(__name__)
 Pool = dict[str, dict[str, Market]]  # by timeframe, then by symbol
-
-
-def _wanted(names: Iterable[str], offered: list[str], traded: set[str]) -> list[str]:
-    """What this broker calls these markets. Many add a suffix, such as EURUSD.m."""
-    found = []
-    for name in names:
-        matches = [symbol for symbol in offered if symbol.startswith(name)]
-        if matches and not any(symbol in traded for symbol in matches):
-            found.append(min(matches, key=len))
-    return found
 
 
 def fetch_pool(
@@ -38,7 +28,7 @@ def fetch_pool(
     for timeframe in sorted(timeframes):
         traded = {m.symbol for m in config.markets if m.timeframe == timeframe}
         pool[timeframe] = {}
-        for symbol in _wanted(rules.learn_from, offered, traded):
+        for symbol in names_at(offered, rules.learn_from, traded):
             try:
                 pool[timeframe][symbol] = history.update(
                     broker, symbol, timeframe, rules.history_years

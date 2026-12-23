@@ -168,6 +168,9 @@ export const AGENTS: Partial<Record<string, string>> = {
   'Check the mission by itself every': 'Periksa misi sendiri setiap',
   'The assistant of the chat then writes to you unasked. 0 means only when you ask.':
     'Asisten obrolan lalu menulis tanpa diminta. 0 berarti hanya saat Anda bertanya.',
+  'Also guess in markets nobody trades': 'Tebak juga di pasar yang tidak ditradingkan',
+  'The decision maker says where the price goes first in the markets the model learns from. Nothing is traded there. It shows three to four times sooner whether the AI knows anything, and takes about thirty more questions a day.':
+    'Pengambil keputusan menebak arah harga di pasar yang dipakai model untuk belajar. Tidak ada transaksi di sana. Kemampuan AI ketahuan tiga sampai empat kali lebih cepat, dengan sekitar tiga puluh pertanyaan tambahan per hari.',
   'The team decides right after the start and at the close of every bar. This adds looks in between, and a price it waits for wakes it as well. 0 means no extra looks.':
     'Tim memutuskan begitu bot menyala dan setiap bar tutup. Ini menambah pengecekan di antaranya, dan harga yang ditunggu juga membangunkannya. 0 berarti tanpa pengecekan tambahan.',
 };

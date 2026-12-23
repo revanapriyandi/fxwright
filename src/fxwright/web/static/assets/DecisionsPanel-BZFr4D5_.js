@@ -1,1 +1,0 @@
-import{Mi as e,yo as t}from"./index-CaMdp9Fv.js";import{t as n}from"./DecisionTable-DhfwYZDP.js";import{t as r}from"./Loaded-ClW3L6Gm.js";var i=t(),a=100;function o(){let t=e({limit:a});return i.jsx(r,{query:t,children:e=>i.jsx(n,{items:e})})}export{o as DecisionsPanel};

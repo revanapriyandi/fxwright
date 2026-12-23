@@ -174,6 +174,8 @@ class SimBroker:
 
     # --- internal ---
     def _current(self, symbol: str) -> tuple[float, float, float, float] | None:
+        if symbol not in self._markets:
+            raise FatalError(f"There are no prices for {symbol}")
         bars, i = self._markets[symbol].bars, self._index[symbol]
         if i >= len(bars) or bars.time[i] != self._now:
             return None

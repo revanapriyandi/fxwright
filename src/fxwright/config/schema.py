@@ -306,6 +306,10 @@ class TeamConfig(_Section):
     )
     # Besides every closed bar, the agents look again after so many minutes. 0: only at the bars.
     look_minutes: int = Field(default=10, ge=0, le=1440)
+    # The decision maker also says where the price goes first in the markets of
+    # `brain.learning.learn_from`. Nothing is traded there. It shows three to four times sooner
+    # whether the AI knows anything, for about two questions a day and market.
+    guess_elsewhere: bool = False
     # Positions the owner opens by hand. count: they use up the limits. manage: they also get a
     # stop when they have none, and are closed together with the others at a loss limit.
     owner_positions: Literal["count", "manage"] = "count"

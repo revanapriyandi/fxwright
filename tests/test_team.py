@@ -616,8 +616,9 @@ def test_guessing_is_told_apart_from_knowing() -> None:
     store = Store(":memory:")
 
     def record(key: str, right: int, wrong: int) -> str:
-        for i in range(right + wrong):
-            store.log_view(0, f"lean:{key}", key, "buy", Bet(1, 1.0, 0.9, 1.1, float(i), 9.0), 0.6)
+        for day in range(right + wrong):
+            bet = Bet(1, 1.0, 0.9, 1.1, day * 86_400.0, 9.0)
+            store.log_view(0, f"lean:{key}", key, "buy", bet, 0.6)
         for n, (id, _) in enumerate(store.open_views(key)):
             store.settle_view(id, 1.0 if n < right else -1.0, 9.0)
         return str(leans(store, key)["against_guessing"])

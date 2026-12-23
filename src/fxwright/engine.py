@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
+from typing import Any
 
 from fxwright.brain.briefing import gather
 from fxwright.brain.core import Brain
@@ -26,6 +27,7 @@ from fxwright.domain import (
 )
 from fxwright.duty import Duty
 from fxwright.execution import Executor, Notify, blocks, size_for
+from fxwright.guesses import Guesses
 from fxwright.intent import (
     LEAST_SHARE,
     STRATEGY,
@@ -38,7 +40,7 @@ from fxwright.intent import (
 from fxwright.lessons import recall
 from fxwright.risk import RiskGuard, weekend_near
 from fxwright.store import Store
-from fxwright.team import HOLD_BARS, STRATEGY_VIEW, Team
+from fxwright.team import HOLD_BARS, STRATEGY_VIEW, Team, settle_by_bars, settle_by_price
 from fxwright.watch import Watch
 
 log = logging.getLogger(__name__)
@@ -93,6 +95,11 @@ class Engine:
         self._news: set[str] = set()  # markets with news that matters
         self.team = Team(config, store, brain, notify)
         self.watch = Watch(config, broker, store, self.guard, self.executor, notify)
+        self._guesses = (
+            Guesses(config, broker, store, mind, self.team, self._facts)
+            if mind and config.team.guess_elsewhere
+            else None
+        )
 
     def step(self) -> Account:
         now = self.broker.now()
@@ -125,6 +132,8 @@ class Engine:
             self._consider(market, account, now)
         if self.duty:
             self.duty.tell(account, self._wake, self._looked)
+        if self._guesses:
+            self._guesses.step(account, now)
         return account
 
     def _owner_traded(self, done: list[tuple[str, str]]) -> None:
@@ -275,13 +284,11 @@ class Engine:
             self.store.log_view(0, name, market.symbol, word, _bet(signal, market, tick, now))
 
     def _watch_views(self, symbol: str, now: float) -> None:
-        """Views and opinions are decided the moment the price gets there, not a bar later."""
+        """Opinions are decided like views, the moment the price gets there."""
         tick = self._quote(symbol, now, _QUOTE_AGE)
         if tick is None:
             return
-        for id, bet in self.store.open_views(symbol):
-            if (r := touched(bet, tick)) is not None:
-                self.store.settle_view(id, r, now)
+        settle_by_price(self.store, symbol, tick, now)
         is_new = False
         for id, bet in self.store.open_opinions(symbol):
             if (r := touched(bet, tick)) is not None:
@@ -298,11 +305,7 @@ class Engine:
             if r is not None:
                 self.store.settle_opinion(id, r)
                 is_new = True
-        for id, bet in self.store.open_views(market.symbol):
-            r = outcome(bet, bars, TIMEFRAMES[market.timeframe])
-            if r is not None:
-                closed = float(bars.time[-1]) + TIMEFRAMES[market.timeframe]
-                self.store.settle_view(id, r, closed)
+        settle_by_bars(self.store, market.symbol, bars, TIMEFRAMES[market.timeframe])
         if self._mind:
             self.team.judge_lead(self.broker.now())
         if is_new:
@@ -325,13 +328,13 @@ class Engine:
         why: str = "bar",
     ) -> None:
         """Hand all evidence to the AI. Its answer comes back in a later step."""
-        symbol, positions = market.symbol, self.broker.positions()
+        symbol = market.symbol
         self._due.pop(symbol, None)
         self._wake.pop(symbol, None)
         self._news.discard(symbol)
         self._looked[symbol] = now
-        held = next((p for p in positions if p.symbol == symbol), None)
-        against = [] if held else blocks(self.guard, self.broker, self.store, symbol)
+        is_held = any(p.symbol == symbol for p in self.broker.positions())
+        against = [] if is_held else blocks(self.guard, self.broker, self.store, symbol)
         if against:
             self._note(market, bars, now, "blocked", against)
             mind.live.begin(symbol, why, [])
@@ -340,9 +343,23 @@ class Engine:
             return
         if mind.is_thinking(symbol):
             return
+        self._asked[symbol] = (market, bars, now)
+        mind.ask(symbol, self._facts(market, bars, tick, account, now, why), why)
+
+    def _facts(
+        self,
+        market: MarketConfig,
+        bars: Bars,
+        tick: Tick,
+        account: Account,
+        now: float,
+        why: str = "look",
+    ) -> dict[str, Any]:
+        symbol, positions = market.symbol, self.broker.positions()
+        held = next((p for p in positions if p.symbol == symbol), None)
         larger = self.broker.bars(symbol, _LARGER[market.timeframe], CONTEXT_BARS)
         spec = self.broker.spec(symbol)
-        facts = {
+        facts: dict[str, Any] = {
             "woken_by": _WHY[why],
             **gather(self.brain, market, bars, larger, tick, spec, now, self._inner(market)),
             "open_position": _describe(held, now) if held else None,
@@ -367,8 +384,7 @@ class Engine:
         }
         if said := for_decision(self.store, symbol):
             facts["owner_says"] = said
-        self._asked[symbol] = (market, bars, now)
-        mind.ask(symbol, facts, why)
+        return facts
 
     def _inner(self, market: MarketConfig) -> Bars | None:
         """Shorter bars, enough to cover the one that is still running."""

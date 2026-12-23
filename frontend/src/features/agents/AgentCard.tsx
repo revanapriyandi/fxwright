@@ -40,7 +40,7 @@ const AGAINST_GUESSING: Record<AgentRecord['leans']['against_guessing'], string>
 
 /** Where it thinks the price goes first is judged even while it waits. */
 function Leans({ leans }: Pick<AgentRecord, 'leans'>): ReactElement {
-  const { judged, right, named_on_average: named, against_guessing } = leans;
+  const { judged, right, markets, named_on_average: named, against_guessing } = leans;
   return (
     <p className="leading-relaxed text-muted-foreground">
       {judged === 0
@@ -51,6 +51,7 @@ function Leans({ leans }: Pick<AgentRecord, 'leans'>): ReactElement {
             pct: formatPercent((right / judged) * 100),
             verdict: AGAINST_GUESSING[against_guessing],
           })}
+      {markets > 1 && ` · ${t('from {n} markets', { n: markets })}`}
       {named !== null &&
         ` · ${t('it was {pct} sure on average', { pct: formatPercent(named * 100) })}`}
     </p>

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import TYPE_CHECKING, NamedTuple, Protocol
 
 from fxwright.domain import (
@@ -98,6 +98,17 @@ class Broker(Protocol):
 
     def prices(self) -> Prices:
         """A source for the screens. It is used by another process than the bot."""
+
+
+def names_at(offered: list[str], names: Iterable[str], traded: set[str]) -> list[str]:
+    """What this broker calls these markets, without the traded ones. Many add a suffix, such as
+    EURUSD.m."""
+    found = []
+    for name in names:
+        matches = [symbol for symbol in offered if symbol.startswith(name)]
+        if matches and not any(symbol in traded for symbol in matches):
+            found.append(min(matches, key=len))
+    return found
 
 
 BrokerFactory = Callable[["Config"], Broker]
