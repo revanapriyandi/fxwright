@@ -27,5 +27,10 @@ forecaster, the evidence gate, global context, charts and unattended operation.
 - News becomes a plan instead of a blackout. Positions by hand use up the limits. The size shrinks after
   losses, a losing AI benches itself, and a retrained model has to beat the old one.
 - A Docker image for Linux servers, with sign-in and MetaTrader 5 on screen from your own computer.
+- The AI forecaster learns from fourteen currency pairs at once and is the average of five models. They
+  are judged together, week by week, and a market that clearly contradicts the others does not qualify.
+- Tests on the past pay the swap that the broker charges, and show results before and after costs.
+- A rule whose every setting lost money stays out, and `session_breakout` says that it cannot work on
+  H4 bars or longer, where it never traded.
 - Fixed: money taken out during a loss could halt the bot without a reason.
 - A setup led by the AI, a playbook of Markdown rules, and deleting stored data part by part.

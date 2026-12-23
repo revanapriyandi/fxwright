@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 import time
 from collections.abc import Callable
-from typing import Protocol
+from typing import NamedTuple, Protocol
 
 from fxwright.brain.core import StrategyModel
 from fxwright.brokers import create_broker
@@ -16,6 +16,7 @@ from fxwright.data.history import History
 from fxwright.service import (
     price_source,
 )
+from fxwright.service.pool import Pool, fetch_pool
 from fxwright.store import Store
 from fxwright.synthetic import synthetic_market
 
@@ -42,13 +43,19 @@ def global_context(config: Config) -> GlobalContext | None:
     return GlobalContext(config.data_dir / "context.json")
 
 
-def load_data(config: Config, synthetic: bool) -> tuple[dict[str, Market], ContextTable]:
+class Loaded(NamedTuple):
+    data: dict[str, Market]
+    context: ContextTable
+    pool: Pool  # more markets, only to learn from
+
+
+def load_data(config: Config, synthetic: bool, to_learn: bool = False) -> Loaded:
     if synthetic:
         markets = {
             m.symbol: synthetic_market(timeframe=m.timeframe, trend=0.15, seed=i)
             for i, m in enumerate(config.markets)
         }
-        return markets, empty_table()
+        return Loaded(markets, empty_table(), {})
     context, history, broker = global_context(config), open_history(config), create_broker(config)
     if context:
         context.refresh(time.time())
@@ -58,9 +65,10 @@ def load_data(config: Config, synthetic: bool) -> tuple[dict[str, Market], Conte
         data = {
             m.symbol: history.update(broker, m.symbol, m.timeframe, years) for m in config.markets
         }
+        pool = fetch_pool(config, broker, history) if to_learn else {}
     finally:
         broker.close()
-    return data, context.table if context else empty_table()
+    return Loaded(data, context.table if context else empty_table(), pool)
 
 
 def print_models(models: list[StrategyModel]) -> None:
@@ -68,7 +76,8 @@ def print_models(models: list[StrategyModel]) -> None:
         s = m.stats
         print(
             f"{'PASS' if m.qualified else 'fail'}  {m.symbol:<10} {m.strategy:<18} "
-            f"n={s['trades']:.0f} mean={s['mean_r']:+.3f}R pf={s['profit_factor']:.2f} "
+            f"n={s['trades']:.0f} mean={s['mean_r']:+.3f}R "
+            f"(before costs {s['mean_r'] + s['mean_cost_r']:+.3f}R) pf={s['profit_factor']:.2f} "
             f"confidence={s['confidence']:.0%} loss={s['loss_probability']:.0%}"
         )
         if m.reasons:

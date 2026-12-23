@@ -115,7 +115,29 @@ class CostConfig(_Section):
     swap_per_lot_night: float = Field(default=0.0, ge=0)
 
 
+# Majors and crosses that nearly every broker offers.
+FOREX = [
+    "EURUSD",
+    "GBPUSD",
+    "AUDUSD",
+    "NZDUSD",
+    "USDJPY",
+    "USDCHF",
+    "USDCAD",
+    "EURJPY",
+    "GBPJPY",
+    "EURGBP",
+    "AUDJPY",
+    "EURCHF",
+    "EURAUD",
+    "CADJPY",
+]
+
+
 class LearningConfig(_Section):
+    # The AI forecaster learns from these markets too, without trading them. One market has too few
+    # trades to prove a small edge. Empty: only from the markets that are traded.
+    learn_from: list[str] = Field(default=FOREX, max_length=40)
     history_years: float = Field(default=5, ge=0.5, le=20)
     # Off, because it did not help on two years of real prices. The agent and Jev always use them.
     use_indicators: bool = False

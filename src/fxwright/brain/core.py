@@ -69,6 +69,8 @@ def propose(
     if len(bars) < CONTEXT_BARS:
         return None, f"{name}: not enough history"
     seconds = TIMEFRAMES[market.timeframe]
+    if seconds > strategy.longest_bar:
+        return None, f"{name}: cannot work on {market.timeframe} bars"
     if now - (int(bars.time[-1]) + seconds) > seconds * 0.1:
         return None, f"{name}: last bar is stale"
     setup = strategy.setup(bars)

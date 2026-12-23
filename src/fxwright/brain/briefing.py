@@ -104,6 +104,12 @@ def _strategies(
                 "trades": model.stats["trades"],
                 "profit_factor": round(model.stats["profit_factor"], 2),
                 "mean_result_in_r": round(model.stats["mean_r"], 3),
+                "mean_costs_in_r": round(model.stats.get("mean_cost_r", 0.0), 3),
             }
+            if "own_trades" in model.stats:  # the figures above are of many markets together
+                found["on_unseen_prices"]["in_this_market"] = {
+                    "trades": model.stats["own_trades"],
+                    "mean_result_in_r": round(model.stats["own_mean_r"], 3),
+                }
         out.append(found)
     return out

@@ -27,14 +27,19 @@ No step can enlarge a trade. Every decision and its reasons are stored; `fxwrigh
 - **Rules propose.** `trend_breakout`, `session_breakout` and `mean_reversion` are simple and
   explainable.
 - **The AI forecaster also proposes.** `ai_forecast` is gradient boosting (LightGBM) trained on
-  years of bars plus global context. It estimates the chance that a trade reaches its target before
-  its stop. It gets no privileges: same gate, same costs, same limits.
+  years of bars. It estimates the chance that a trade reaches its target before its stop. It gets no
+  privileges: same gate, same costs, same limits.
 - **The meta filter vetoes** rule-based trades taken in conditions that lost before.
 - **Advisors know what prices do not:** scheduled news, the VIX and, optionally, [Jev and a language model](ai.md) reading
   headlines. They can only cancel or shrink.
 - **Risk decides** size, alone.
 
 ## What the AI learns from
+
+One model learns from fourteen currency pairs and from every market you trade, on the same bar length.
+`brain.learning.learn_from` holds the list; those markets are only read, never traded. The model is the
+average of five that differ by chance alone. With an empty list, or a broker that offers none of them,
+it learns from your one market as before.
 
 | Group | Inputs |
 |---|---|
@@ -43,6 +48,9 @@ No step can enlarge a trade. Every decision and its reasons are stored; `fxwrigh
 | Fear | VIX level and 5-day change |
 | Turmoil | daily US Economic Policy Uncertainty index, built from newspaper coverage |
 | Interest rates | 20-day change in the US 2-year yield, slope of the US curve |
+
+The last three groups are used only when the model learns from a single market. What lifts the dollar
+lifts USDJPY and lowers EURUSD, so a shared model cannot learn from them.
 
 Global series come from [FRED](https://fred.stlouisfed.org) without an API key. Each value becomes
 usable only after its publication day has passed, in training and live alike.
@@ -55,8 +63,16 @@ everything and trading continues meanwhile.
 
 1. The first 40% of history only trains.
 2. The rest is split into six periods. Before each, models are fitted on the past alone, dropping
-   trades that had not closed yet.
+   trades that had not closed yet. The periods are the same moments for every market. A rule whose
+   every setting lost money so far stays out of the next period.
 3. All results on unseen periods, costs included, go to the gate.
+
+Costs are the spread of the bar, slippage, commission and the swap your broker charges for each night,
+three nights on Wednesdays. Today's swap is used for the past as well, and interest the broker would
+pay you is not counted. `fxwright learn` shows results before and after costs.
+
+A test cuts prices off at several moments and demands that no input changes. An H4 bar that is read
+before it ends is enough to make a losing rule look excellent, and that is a common mistake.
 
 ## The evidence gate
 
@@ -68,6 +84,10 @@ A strategy qualifies for live trading only if, on unseen data, it has:
 - 95% confidence by the Deflated Sharpe Ratio, which demands more the more variants were tried.
   Every strategy, market and month of retraining counts as another attempt
 - at most a 20% chance of losing money in cross-validated halves of the history
+
+The AI forecaster is judged on all its markets together, because one market has too few trades to prove
+a small edge. Its trades of one week count as one observation then, since currencies move together. A
+market in which it clearly loses does not qualify, whatever the others show.
 
 Afterwards, live results are watched. Twenty or more trades that clearly contradict the evidence
 suspend the strategy until it qualifies again.
@@ -93,8 +113,16 @@ third row: a weak but real edge is usually rejected until more history has accum
 from March 2024 to December 2026, with a 1.0 pip spread and 0.2 pip slippage per side, none of the
 four strategies qualified on EURUSD, GBPUSD or AUDUSD: 0 of 12.
 
+**The shared model does not qualify either.** On two years of hourly Yahoo prices of fourteen pairs it
+made 742 trades on unseen data: +0.078R a trade before costs, +0.015R after them, confidence 26%. That
+is within reach of luck. On eleven sets of fourteen random markets that move together it made between
+-0.075R and +0.036R after costs, and qualified on none.
+
 That matches the research below. The built-in strategies are a sound starting point, not a money
 machine. With fixed rules and real money the bot sits still until something qualifies, by design.
+
+Before costs the three rules earn next to nothing: between -0.04R and +0.06R a trade on five years of
+broker prices, and costs take 0.05R to 0.07R.
 
 Two more checks on the prices of one broker: feeding RSI, MACD, ADX and others to the forecaster did
 not help (profit factor 0.82 to 0.84 on EURUSD, 0.82 to 0.69 on GBPUSD, so

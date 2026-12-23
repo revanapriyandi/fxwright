@@ -18,6 +18,7 @@ from fxwright.brokers.mt5.codes import DONE, REJECTED, RETRY
 from fxwright.brokers.mt5.desk import MT5Desk
 from fxwright.brokers.mt5.discover import mask
 from fxwright.brokers.mt5.prices import MT5Prices
+from fxwright.brokers.mt5.swaps import nightly
 from fxwright.config import BrokerConfig, Config
 from fxwright.domain import (
     Account,
@@ -127,14 +128,19 @@ class MT5Broker:
 
     def spec(self, symbol: str) -> SymbolSpec:
         s = self._symbol(symbol)
+        tick_size = s.trade_tick_size or s.point
+        tick_value = s.trade_tick_value_loss or s.trade_tick_value
+        swap_long, swap_short = nightly(s, tick_size, tick_value)
         return SymbolSpec(
             name=symbol,
-            tick_size=s.trade_tick_size or s.point,
-            tick_value=s.trade_tick_value_loss or s.trade_tick_value,
+            tick_size=tick_size,
+            tick_value=tick_value,
             volume_min=s.volume_min,
             volume_step=s.volume_step,
             volume_max=s.volume_max,
             min_stop_distance=max(s.trade_stops_level, s.trade_freeze_level) * s.point,
+            swap_long=swap_long,
+            swap_short=swap_short,
         )
 
     def symbols(self) -> list[str]:

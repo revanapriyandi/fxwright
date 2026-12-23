@@ -26,6 +26,7 @@ class Strategy(ABC):
     name: ClassVar[str]
     regimes: ClassVar[frozenset[str]]
     max_hold_bars: ClassVar[int]
+    longest_bar: ClassVar[int] = 86_400  # seconds; on longer bars its pattern cannot appear
     # Parameter choices tried while learning. Small on purpose: the more combinations, the
     # easier it is to find a fluke.
     grid: ClassVar[dict[str, tuple[float, ...]]]
@@ -88,6 +89,7 @@ class SessionBreakout(Strategy):
     name = "session_breakout"
     regimes = frozenset({TREND, RANGE})
     max_hold_bars = 24
+    longest_bar = 2 * 3600  # it needs three bars between 00 and 07 UTC
     grid: ClassVar = {"stop_range": (0.5, 1.0), "reward": (1.5, 2.5)}
 
     def setup(self, bars: Bars) -> Setup | None:

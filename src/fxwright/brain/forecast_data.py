@@ -14,6 +14,7 @@ from fxwright.data.context import (
     ContextTable,
 )
 from fxwright.domain import Bars, FloatArray, IntArray, SymbolSpec
+from fxwright.swap import nights
 
 STOP_ATR, REWARD, HOLD_BARS = 2.0, 1.5, 24
 
@@ -109,7 +110,9 @@ def outcomes(
     entry_at = np.minimum(np.arange(n) + 1, n - 1)
     spread = np.maximum(bars.spread, costs.min_spread_ticks * spec.tick_size)
     slip = costs.slippage_ticks * spec.tick_size
-    fee = costs.commission_per_lot / spec.tick_value * spec.tick_size  # as price distance
+    as_price = spec.tick_size / spec.tick_value  # money per lot to a price distance
+    fee = costs.commission_per_lot * as_price
+    nightly = (spec.nightly_charge(side) + costs.swap_per_lot_night) * as_price
     quote = bars.open[entry_at] + (spread[entry_at] if side > 0 else 0)
     entry = quote + side * slip
     open_, last = np.arange(n) + HOLD_BARS < n, np.arange(n) + HOLD_BARS
@@ -131,4 +134,7 @@ def outcomes(
     timeout = side * (exit_price - entry) - slip - fee
     result[alive] = (timeout / stop)[alive]
     ends[alive] = last[alive]
+    if nightly:
+        held = nights(bars.time[entry_at], bars.time[np.minimum(ends, n - 1)])
+        result -= nightly * held / stop
     return result, ends

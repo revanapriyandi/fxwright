@@ -25,9 +25,7 @@ from fxwright.domain import (
     SymbolSpec,
     Tick,
 )
-
-DAY = 86_400
-ROLLOVER = 22 * 3600  # broker day change, roughly 17:00 New York
+from fxwright.swap import nights
 
 
 @dataclass(frozen=True, slots=True)
@@ -198,10 +196,13 @@ class SimBroker:
     def _pnl(self, p: Position, price: float) -> float:
         spec = self._markets[p.symbol].spec
         gross = p.side * spec.money(price - p.open_price, p.volume)
-        # Swap per calendar night; counting weekends equals the usual triple-swap Wednesday.
-        nights = int((self._now - ROLLOVER) // DAY - (p.open_time - ROLLOVER) // DAY)
-        cost = self._costs.commission_per_lot + nights * self._costs.swap_per_lot_night
+        cost = self._costs.commission_per_lot + self.swap(p.symbol, p.side, p.open_time, self._now)
         return gross - cost * p.volume
+
+    def swap(self, symbol: str, side: int, opened: float, closed: float) -> float:
+        """What one lot pays for the nights between two moments."""
+        charge = self._markets[symbol].spec.nightly_charge(side) + self._costs.swap_per_lot_night
+        return charge * float(nights(int(opened), int(closed))) if charge else 0.0
 
     def _finish(self, p: Position, price: float) -> None:
         pnl = self._pnl(p, price)

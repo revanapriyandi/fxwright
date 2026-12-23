@@ -27,8 +27,8 @@ def learn(args: argparse.Namespace) -> int:
     lock = SingleInstance(config.data_dir / "fxwright.lock")  # a running bot learns by itself
     try:
         store, now = open_store(config), time.time()
-        data, context = load_data(config, args.synthetic)
-        models = learn_all(config, data, context, now, store.get("first_learned"))
+        data, context, pool = load_data(config, args.synthetic, to_learn=True)
+        models = learn_all(config, data, context, now, store.get("first_learned"), pool)
         print_models(models)
         folder = config.data_dir / "charts" / ("synthetic" if args.synthetic else "")
         for symbol in data:
@@ -48,7 +48,7 @@ def learn(args: argparse.Namespace) -> int:
 def backtest(args: argparse.Namespace) -> int:
     config = load_config(args.config)
     models = [] if args.synthetic else load_models(open_store(config))
-    data, context = load_data(config, args.synthetic)
+    data, context, _ = load_data(config, args.synthetic)
     report = run_backtest(config, data, args.balance, models, context)
     if args.json:
         print(json.dumps(asdict(report)))

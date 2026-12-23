@@ -8,11 +8,12 @@ import pytest
 
 from fxwright.brain import meta
 from fxwright.brain.core import Advice, Brain, StrategyModel
-from fxwright.brain.forecast import AIForecast, Dataset
+from fxwright.brain.evidence import judge
+from fxwright.brain.forecast import AIForecast, Dataset, fit
 from fxwright.brain.forecast_data import features, outcomes
-from fxwright.brain.learning import _known, count_trials, learn_all
-from fxwright.brain.replay import replay
-from fxwright.brain.statistics import cross_validate_choice, deflated_sharpe
+from fxwright.brain.learning import _best, _known, count_trials, learn_all
+from fxwright.brain.replay import Trades, replay
+from fxwright.brain.statistics import cross_validate_choice, deflated_sharpe, weekly
 from fxwright.config import Config, CostConfig
 from fxwright.data.context import build_table, empty_table
 from fxwright.domain import Bars, Decision, Signal, Tick
@@ -110,12 +111,76 @@ def test_labels_agree_with_the_simulated_broker(make_config: Callable[..., Confi
 def test_bulk_and_live_forecasts_agree() -> None:
     market = synthetic_market(6_000, trend=0.2)
     data = Dataset(market.bars, 3600, EURUSD, CostConfig(), CTX)
-    forecaster = data.fit(5_000)
+    forecaster = fit([data], float(market.bars.time[5_000]))
     assert forecaster is not None
     copy = type(forecaster).load(forecaster.dump())
     known = _known(forecaster, data, slice(5_500, 5_501))
     live = AIForecast({}, copy).chances(market.bars[5_201:5_501])
     assert live == pytest.approx(known[int(market.bars.time[5_500])])
+
+
+def test_one_model_learns_from_many_markets(make_config: Callable[..., Config]) -> None:
+    config = make_config(["ai_forecast"])
+    market = synthetic_market(6_000, trend=0.2, seed=2)
+    others = {f"M{seed}": synthetic_market(6_000, trend=0.2, seed=seed) for seed in (3, 4)}
+    alone = learn_all(config, {"EURUSD": market}, CTX, 0.0)[0]
+    shared = learn_all(config, {"EURUSD": market}, CTX, 0.0, pool={"H1": others})[0]
+    assert shared.symbol == "EURUSD"
+    assert shared.qualified, shared.reasons
+    assert shared.stats["trades"] > 2 * alone.stats["trades"]
+    assert 0 < shared.stats["own_trades"] < shared.stats["trades"]
+    assert "own_trades" not in alone.stats
+    times = [moment for moment, _ in shared.oos]
+    assert times == sorted(times)
+
+
+def test_a_market_that_contradicts_the_others_does_not_qualify(
+    make_config: Callable[..., Config],
+) -> None:
+    rng = np.random.default_rng(1)
+
+    def trades(mean: float, count: int) -> Trades:
+        entry = np.sort(rng.uniform(0, 4 * 365 * 86_400, count))
+        zero = np.zeros(count)
+        r = rng.normal(mean, 1.0, count)
+        return Trades(entry, entry + 3600, r, zero, np.zeros((count, 7)))
+
+    config = make_config(["ai_forecast"])
+    every, good, bad = trades(0.3, 2_000), trades(0.3, 60), trades(-0.6, 60)
+    matrix = np.ones((10, 1))
+    args = ("ai_forecast", config.markets[0], config, every, matrix, 8, 0.0, {})
+    assert judge(*args, own=good).qualified
+    refused = judge(*args, own=bad)
+    assert not refused.qualified
+    assert "clearly loses in EURUSD" in refused.reasons[0]
+
+
+def test_the_same_trade_in_ten_markets_is_one_piece_of_evidence() -> None:
+    entry = np.repeat(np.arange(100) * 7 * 86_400.0, 10)
+    r = np.repeat(np.random.default_rng(0).normal(0.1, 1.0, 100), 10)
+    assert len(weekly(entry, r)) == 100
+    assert deflated_sharpe(weekly(entry, r), 1) < deflated_sharpe(r, 1)
+
+
+def test_staying_out_is_a_choice() -> None:
+    def run(mean: float) -> Trades:
+        r = np.random.default_rng(0).normal(mean, 1.0, 200)
+        zero = np.zeros(200)
+        return Trades(zero, zero, r, zero, np.zeros((200, 7)))
+
+    assert _best([run(-0.3), run(-0.5)], 1.0) is None
+    assert _best([run(-0.3), run(0.5)], 1.0) == 1
+
+
+def test_a_strategy_says_when_the_bars_are_too_long_for_it(
+    make_config: Callable[..., Config],
+) -> None:
+    config = make_config(["session_breakout"])
+    slow = config.markets[0].model_copy(update={"timeframe": "H4"})
+    config = config.model_copy(update={"markets": [slow]})
+    model = learn_all(config, {"EURUSD": synthetic_market(2_000, "H4")}, CTX, 0.0)[0]
+    assert not model.qualified
+    assert model.reasons[-1] == "cannot work on H4 bars"
 
 
 def test_context_is_only_usable_after_publication() -> None:

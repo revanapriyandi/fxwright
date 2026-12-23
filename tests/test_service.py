@@ -62,7 +62,7 @@ def test_unattended_cycle(make_config: Callable[..., Config], tmp_path: Path) ->
     assert startup["steps"][3]["facts"]["bars"] > 1_000
     assert [step["ended"] is None for step in startup["steps"]] == [False] * 4 + [True]
     assert not startup["done"]
-    deadline = time.monotonic() + 90
+    deadline = time.monotonic() + 300
     while bot.store.get("learned") is None and time.monotonic() < deadline:
         time.sleep(0.2)
         bot.tick()

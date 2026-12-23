@@ -70,6 +70,14 @@ class SymbolSpec:
     volume_step: float
     volume_max: float
     min_stop_distance: float = 0.0  # price units
+    # Interest per lot and night in the account's currency. Below zero, the position pays.
+    swap_long: float = 0.0
+    swap_short: float = 0.0
+
+    def nightly_charge(self, side: int) -> float:
+        """What a lot pays per night. Interest received today says little about the past, so it
+        never counts as income in a test."""
+        return max(-(self.swap_long if side > 0 else self.swap_short), 0.0)
 
     def money(self, distance: float, volume: float) -> float:
         return distance / self.tick_size * self.tick_value * volume

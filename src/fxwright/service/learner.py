@@ -22,6 +22,7 @@ from fxwright.data.context import ContextTable
 from fxwright.data.history import History
 from fxwright.execution import Notify
 from fxwright.service.models import choose, load_models, price_source, save_models
+from fxwright.service.pool import Pool, fetch_pool
 from fxwright.store import Store
 
 log = logging.getLogger(__name__)
@@ -34,11 +35,12 @@ def _learn_worker(
     context: ContextTable,
     now: float,
     first_learned: float,
+    pool: Pool,
 ) -> None:
     try:
         for module in config.plugins:
             importlib.import_module(module)
-        conn.send(learn_all(config, data, context, now, first_learned))
+        conn.send(learn_all(config, data, context, now, first_learned, pool))
     except Exception as exc:
         conn.send(f"{type(exc).__name__}: {exc}")
 
@@ -91,14 +93,17 @@ class Learner:
         context: ContextTable,
         now: float,
         fetched: Callable[[str, int | None], None],
+        alive: Callable[[], None] = lambda: None,
     ) -> None:
-        """`fetched` hears of each market twice: before its prices arrive, and how many did."""
+        """`fetched` hears of each market twice: before its prices arrive, and how many did.
+        `alive` is called while the prices of the markets that nobody trades arrive."""
         data = {}
         for m in self._config.markets:
             years = self._config.brain.learning.history_years
             fetched(m.symbol, None)
             data[m.symbol] = self._history.update(broker, m.symbol, m.timeframe, years)
             fetched(m.symbol, len(data[m.symbol].bars))
+        pool = fetch_pool(self._config, broker, self._history, alive)
         first = self._store.get("first_learned")
         if first is None:
             first = now
@@ -107,7 +112,7 @@ class Learner:
         self._conn, child = spawn.Pipe(duplex=False)
         self._process = spawn.Process(
             target=_learn_worker,
-            args=(child, self._config, data, context, now, first),
+            args=(child, self._config, data, context, now, first, pool),
             daemon=True,
         )
         self._process.start()

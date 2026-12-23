@@ -20,10 +20,11 @@ class Trades:
     entry: FloatArray
     exit: FloatArray
     r: FloatArray  # net result in multiples of risk
-    cost: FloatArray  # spread, slippage and commission, also in multiples of risk
+    cost: FloatArray  # spread, slippage, commission and swap, also in multiples of risk
     x: FloatArray  # features at entry
 
     def __getitem__(self, mask: np.ndarray) -> Trades:
+        """A selection by mask, or another order by index."""
         return Trades(
             self.entry[mask], self.exit[mask], self.r[mask], self.cost[mask], self.x[mask]
         )
@@ -50,18 +51,19 @@ def replay(strategy: Strategy, market: MarketConfig, data: Market, config: Confi
     slippage = 2 * config.costs.slippage_ticks * spec.tick_size
     rows: list[tuple[float, float, float, float]] = []
     inputs: list[list[float]] = []
-    pending: tuple[int, float, float, float, list[float]] | None = None
+    pending: tuple[int, int, float, float, float, list[float]] | None = None
 
     for now in sim.timeline():
         sim.set_time(now)
         if pending is not None:
-            ticket, opened, risk, cost, x = pending
+            ticket, side, opened, risk, cost, x = pending
             position = next(iter(sim.positions()), None)
             expired = now >= opened + strategy.max_hold_bars * seconds
             if position and (expired or (flat_weekend and weekend_near(now))):
                 sim.close_position(position)
             done = sim.closed_trade(ticket)
             if done:
+                cost += sim.swap(market.symbol, side, opened, done.close_time)
                 rows.append((opened, done.close_time, done.pnl / risk, cost / risk))
                 inputs.append(x)
                 pending = None
@@ -89,7 +91,7 @@ def replay(strategy: Strategy, market: MarketConfig, data: Market, config: Confi
                         fee = config.costs.commission_per_lot
                         risk = spec.money(s.stop_distance, 1.0) + fee
                         cost = spec.money(tick.spread + slippage, 1.0) + fee
-                        pending = (result.ticket, now, risk, cost, candidate.features)
+                        pending = (result.ticket, s.side, now, risk, cost, candidate.features)
         sim.settle()
 
     table = np.array(rows, dtype=float).reshape(len(rows), 4)

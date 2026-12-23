@@ -188,7 +188,9 @@ class Service:
             self.artist.all_outlooks()
         if self.learner.due(now):
             try:
-                self.learner.start(self.broker, self.brain.context, now, self._fetched)
+                self.learner.start(
+                    self.broker, self.brain.context, now, self._fetched, self.watchdog.beat
+                )
                 self.progress.step("learn")
             except BrokerError as exc:  # missing history must not interrupt trading
                 self.learner.postpone(now, str(exc))

@@ -8,12 +8,14 @@ import numpy as np
 
 from fxwright.brain import meta as meta_filter
 from fxwright.brain.core import StrategyModel
+from fxwright.brain.experience import is_failing
 from fxwright.brain.replay import Trades
 from fxwright.brain.statistics import (
     cross_validate_choice,
     deflated_sharpe,
     max_drawdown,
     profit_factor,
+    weekly,
 )
 from fxwright.config import Config, MarketConfig
 from fxwright.domain import FloatArray
@@ -35,23 +37,36 @@ def judge(
     params: dict[str, float],
     meta: meta_filter.MetaFilter | None = None,
     artifact: str | None = None,
+    own: Trades | None = None,
 ) -> StrategyModel:
-    """The evidence gate, identical for every kind of strategy."""
+    """The evidence gate, identical for every kind of strategy.
+
+    `own` is set when `oos` holds the trades of many markets: the ones of this market. Together they
+    have to pass, and this market must not clearly contradict them.
+    """
     rules, r = config.brain.learning, oos.r
     pbo, loss = cross_validate_choice(matrix)
     stressed = float((r - _COST_STRESS * oos.cost).mean()) if len(r) else 0.0
     stats = {
         "trades": float(len(r)),
         "mean_r": float(r.mean()) if len(r) else 0.0,
+        "mean_cost_r": float(oos.cost.mean()) if len(r) else 0.0,  # already taken off mean_r
         "stressed_mean_r": stressed,
         "win_rate": float((r > 0).mean()) if len(r) else 0.0,
         "profit_factor": profit_factor(r),
         "max_drawdown_r": max_drawdown(r),
-        "confidence": deflated_sharpe(r, trials),
+        "confidence": deflated_sharpe(r if own is None else weekly(oos.entry, r), trials),
         "loss_probability": loss,
         "overfit_probability": pbo,
     }
     reasons = []
+    if own is not None:
+        stats |= {
+            "own_trades": float(len(own.r)),
+            "own_mean_r": float(own.r.mean()) if len(own.r) else 0.0,
+        }
+        if is_failing(own.r.tolist()):
+            reasons.append(f"clearly loses in {market.symbol}: {stats['own_mean_r']:+.2f}R a trade")
     if len(r) < rules.min_trades:
         reasons.append(f"only {len(r)} test trades, need {rules.min_trades}")
     if stats["profit_factor"] < rules.min_profit_factor:

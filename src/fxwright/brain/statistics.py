@@ -43,6 +43,13 @@ def deflated_sharpe(r: FloatArray, trials: int) -> float:
     return _NORMAL.cdf((sharpe - benchmark) * math.sqrt(n - 1) / math.sqrt(variance))
 
 
+def weekly(times: FloatArray, r: FloatArray) -> FloatArray:
+    """Results added up per week. Markets move together, so trades of the same days in several of
+    them are not independent evidence."""
+    _, week = np.unique(times // (7 * 86_400), return_inverse=True)
+    return np.bincount(week, weights=r).astype(float)
+
+
 def cross_validate_choice(matrix: FloatArray) -> tuple[float, float]:
     """Combinatorially symmetric cross-validation (CSCV) of "pick the best parameters".
 
