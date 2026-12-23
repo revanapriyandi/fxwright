@@ -123,7 +123,7 @@ If you run it in a demo account, your results, good or bad, are welcome in an is
 |---|---|
 | **For** | People who want to study, test or build AI trading, and who read before they risk money |
 | **Not for** | Anybody looking for a money machine |
-| **Status** | Alpha. The MetaTrader 5 part has opened, changed and closed trades in one demo account with one broker. It has not run for weeks yet |
+| **Status** | Alpha. The MetaTrader 5 part has opened, changed and closed trades in one demo account with one broker. It has not run for weeks yet. Every push is tested on Linux |
 | **Rules** | Check them where you live. Indonesia, for example, requires brokers to accept only robots of approved advisors ([details](README.id.md#aturan-di-indonesia)) |
 
 ## Build on it
