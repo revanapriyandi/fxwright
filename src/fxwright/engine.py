@@ -7,17 +7,30 @@ from collections.abc import Callable
 
 from fxwright.brain.briefing import gather
 from fxwright.brain.core import Brain
-from fxwright.brain.experience import Bet, is_failing, judge, outcome
+from fxwright.brain.experience import Bet, Opinion, is_failing, judge, outcome
 from fxwright.brain.market_state import CONTEXT_BARS
 from fxwright.brain.mind import Answer, Mind
+from fxwright.brain.news_plan import fresh_release, supporters
+from fxwright.brain.talk import for_decision
 from fxwright.brokers.base import Broker
 from fxwright.config import Config, MarketConfig
 from fxwright.domain import TIMEFRAMES, Account, Bars, Decision, FatalError, Position, Tick
-from fxwright.execution import Executor, Notify, blocks
-from fxwright.intent import LEAST_SHARE, STRATEGY, Intent, mandate, record, to_signal
+from fxwright.duty import Duty
+from fxwright.execution import Executor, Notify, blocks, size_for
+from fxwright.intent import (
+    LEAST_SHARE,
+    STRATEGY,
+    Intent,
+    mandate,
+    record,
+    spread_problem,
+    to_signal,
+)
 from fxwright.lessons import recall
-from fxwright.risk import RiskGuard, size_position, weekend_near
+from fxwright.risk import RiskGuard, weekend_near
 from fxwright.store import Store
+from fxwright.team import HOLD_BARS, Team
+from fxwright.watch import Watch
 
 log = logging.getLogger(__name__)
 Observer = Callable[[MarketConfig, Bars, str], None]
@@ -25,7 +38,19 @@ Observer = Callable[[MarketConfig, Bars, str], None]
 _QUOTE_AGE = 60  # seconds; an older quote is not good enough to open a position
 _CLOSE_QUOTE_AGE = 300
 _LARGER = {"M5": "H1", "M15": "H1", "M30": "H4", "H1": "H4", "H4": "D1", "D1": "D1"}
-_OLDEST_THOUGHT = 0.5  # of a bar; a later answer is about another market
+DECIDE_NOW = "decide_now"  # the owner wants an answer at once
+_SOONEST = 60  # seconds between two looks that a price level or news asked for
+_WHY = {
+    "bar": "a bar has just closed",
+    "asked": "the owner wants to know now",
+    "owner": "the owner has just opened, changed or closed a position by hand",
+    "jump": "the price moved unusually far",
+    "level": "the price reached a level that you named",
+    "news": "news that matters just came in",
+    "look": "a regular look between two bars",
+}
+_GUARD = {"id": "guard", "name": "Risk guard", "role": "guard"}
+_LATE = 0.5  # of a bar; a later answer is about another market
 
 
 class Engine:
@@ -49,8 +74,16 @@ class Engine:
         self._observer = observer  # told about every new bar and its outcome
         self._last_bar: dict[str, int] = {}
         self._mind = mind  # None: the strategies decide, as in every test on the past
-        self._asked: dict[str, tuple[MarketConfig, Bars]] = {}
+        self._asked: dict[str, tuple[MarketConfig, Bars, float]] = {}
         self._is_mind_silent = False
+        # The owner sees a first decision right after the start, not only when a bar has closed.
+        self._due = {m.symbol: "asked" for m in config.markets} if mind else {}
+        self._looked: dict[str, float] = {}
+        self._wake: dict[str, tuple[float, float]] = {}  # prices below and above
+        self.duty = Duty(config, broker, self.guard, mind) if mind else None
+        self._news: set[str] = set()  # markets with news that matters
+        self.team = Team(config, store, brain, notify)
+        self.watch = Watch(config, broker, store, self.guard, self.executor, notify)
 
     def step(self) -> Account:
         now = self.broker.now()
@@ -64,16 +97,44 @@ class Engine:
         self.guard.update(account, now, flows)
         if self.guard.halted and not was_halted:
             self._notify(f"TRADING HALTED: {self.guard.halted}. Run `fxwright resume` to restart.")
+        self.watch.money(flows, account)
         if self.executor.reconcile():
             self.refresh_suspensions()
+            self.team.judge_lead(now)
 
         positions = self.broker.positions()
+        self._owner_traded(self.watch.owner(self._closing(account, now)))
         self._manage(positions, account, now)
+        if self._mind and self.store.get(DECIDE_NOW):
+            self.store.delete(DECIDE_NOW)
+            self._due = {m.symbol: "asked" for m in self.config.markets}
         for answer in self._mind.answers() if self._mind else ():
             self._follow(answer, now)
         for market in self.config.markets:
             self._consider(market, account, now)
+        if self.duty:
+            self.duty.tell(account, self._wake, self._looked)
         return account
+
+    def _owner_traded(self, done: list[tuple[str, str]]) -> None:
+        """What the owner does by hand changes the risk of all: the team looks again at once."""
+        if self._mind is None:
+            return
+        for symbol, text in done:
+            self._mind.live.tell(symbol, _GUARD, text)
+        if done:
+            self._due |= {
+                m.symbol: "owner" for m in self.config.markets if m.symbol not in self._due
+            }
+
+    @property
+    def is_waiting(self) -> bool:
+        """An answer is on its way, and should not lie around when it comes."""
+        return self._mind is not None and self._mind.is_busy
+
+    def news_for(self, symbol: str) -> None:
+        """Called by the thread that reads the news. The next step takes it from there."""
+        self._news.add(symbol)
 
     def _new_cash_flows(self, now: float) -> float:
         state = self.store.get("cash_flows")
@@ -99,16 +160,20 @@ class Engine:
                     self.brain.suspended.discard(key)
 
     # --- open positions ---
+    def _closing(self, account: Account, now: float) -> str:
+        """Why everything has to be closed right now, or nothing."""
+        if self.guard.halted:
+            return "halted"
+        if self.guard.daily_loss_hit(account):
+            return "daily loss limit"
+        if self.config.risk.close_before_weekend and weekend_near(now):
+            return "weekend"
+        return ""
+
     def _manage(self, positions: list[Position], account: Account, now: float) -> None:
         if not positions:
             return
-        reason = ""
-        if self.guard.halted:
-            reason = "halted"
-        elif self.guard.daily_loss_hit(account):
-            reason = "daily loss limit"
-        elif self.config.risk.close_before_weekend and weekend_near(now):
-            reason = "weekend"
+        reason = self._closing(account, now)
         expiry = {row["ticket"]: row["expires"] for row in self.store.orders("open")}
         for position in positions:
             expires = expiry.get(position.ticket)
@@ -123,7 +188,10 @@ class Engine:
     # --- new positions ---
     def _consider(self, market: MarketConfig, account: Account, now: float) -> None:
         bars = self.broker.bars(market.symbol, market.timeframe, CONTEXT_BARS)
-        if len(bars) == 0 or self._last_bar.get(market.symbol) == int(bars.time[-1]):
+        if len(bars) == 0:
+            return
+        if self._last_bar.get(market.symbol) == int(bars.time[-1]):
+            self._look_out(market, bars, account, now)
             return
         bar_time, seconds = int(bars.time[-1]), TIMEFRAMES[market.timeframe]
         if now - (bar_time + seconds) > seconds * 0.1:
@@ -138,9 +206,44 @@ class Engine:
         self._settle(market, bars)
         if self._mind:
             self._think(self._mind, market, bars, tick, account, now)
-            return
-        result = self._decide(market, bars, tick, account, now)
+            if not self.team.is_benched:
+                return
+        result = self._decide(market, bars, tick, now)
         self._observer(market, bars, result)
+
+    def _look_out(self, market: MarketConfig, bars: Bars, account: Account, now: float) -> None:
+        """Between two bars: when the owner asks, after a jump, and once in a while."""
+        symbol, tick = market.symbol, self._quote(market.symbol, now, _QUOTE_AGE)
+        has_jumped = self.watch.has_jumped(bars, tick, symbol)
+        if self._mind is None or tick is None or self._mind.is_thinking(symbol):
+            return
+        is_held = any(p.symbol == symbol for p in self.broker.positions())
+        pause = self.config.team.look_minutes * 60
+        why = ""
+        if symbol in self._due:
+            why = self._due[symbol]
+        elif has_jumped and is_held:
+            why = "jump"
+        elif self._is_woken(symbol, tick, now):
+            why = "level"
+        elif symbol in self._news and now - self._looked.get(symbol, 0) >= _SOONEST:
+            why = "news"
+        elif pause and now - self._looked.get(symbol, now) >= pause and not weekend_near(now):
+            why = "look"
+        if why:
+            self._think(self._mind, market, bars, tick, account, now, why)
+
+    def _is_woken(self, symbol: str, tick: Tick, now: float) -> bool:
+        below, above = self._wake.get(symbol, (0, 0))
+        has_come = tick.bid <= below or (above > 0 and tick.bid >= above)
+        return has_come and now - self._looked.get(symbol, 0) >= _SOONEST
+
+    def _levels(self, answer: Answer, tick: Tick | None) -> tuple[float, float]:
+        """The prices the AI waits for. One that has been reached already means nothing."""
+        if answer.verdict is None or tick is None:
+            return 0, 0
+        below, above = answer.verdict.wake_below, answer.verdict.wake_above
+        return below if 0 < below < tick.bid else 0, above if above > tick.bid else 0
 
     def _remember(self, market: MarketConfig, decision: Decision, tick: Tick, now: float) -> None:
         """Write down what every advisor said before anybody knows how it ends."""
@@ -152,9 +255,9 @@ class Engine:
             side=signal.side,
             price=price,
             stop=price - signal.side * signal.stop_distance,
-            target=price + signal.side * signal.target_distance,
+            target=price + signal.side * (signal.target_distance or 100 * signal.stop_distance),
             opened=now,
-            expires=now + signal.max_hold_bars * TIMEFRAMES[market.timeframe],
+            expires=now + (signal.max_hold_bars or HOLD_BARS) * TIMEFRAMES[market.timeframe],
         )
         self.store.log_opinions(market.symbol, signal.strategy, bet, decision.opinions)
 
@@ -166,12 +269,19 @@ class Engine:
             if r is not None:
                 self.store.settle_opinion(id, r)
                 is_new = True
+        for id, bet in self.store.open_views(market.symbol):
+            r = outcome(bet, bars, TIMEFRAMES[market.timeframe])
+            if r is not None:
+                self.store.settle_view(id, r)
+        if self._mind:
+            self.team.judge_lead(self.broker.now())
         if is_new:
             self.refresh_voices()
 
     def refresh_voices(self) -> None:
         records = [judge(voice, results) for voice, results in self.store.voices().items()]
         self.brain.muted = {record.voice for record in records if record.muted}
+        self.brain.earned = {record.voice for record in records if record.earned}
 
     # --- decisions of the AI ---
     def _think(
@@ -182,20 +292,29 @@ class Engine:
         tick: Tick,
         account: Account,
         now: float,
+        why: str = "bar",
     ) -> None:
         """Hand all evidence to the AI. Its answer comes back in a later step."""
         symbol, positions = market.symbol, self.broker.positions()
+        self._due.pop(symbol, None)
+        self._wake.pop(symbol, None)
+        self._news.discard(symbol)
+        self._looked[symbol] = now
         held = next((p for p in positions if p.symbol == symbol), None)
         against = [] if held else blocks(self.guard, self.broker, self.store, symbol)
         if against:
             self._note(market, bars, now, "blocked", against)
+            mind.live.begin(symbol, why, [])
+            mind.live.step(symbol, "guard", "failed", "; ".join(against))
+            mind.live.end(symbol, "blocked")
             return
         if mind.is_thinking(symbol):
             return
         larger = self.broker.bars(symbol, _LARGER[market.timeframe], CONTEXT_BARS)
         spec = self.broker.spec(symbol)
         facts = {
-            **gather(self.brain, market, bars, larger, tick, spec, now),
+            "woken_by": _WHY[why],
+            **gather(self.brain, market, bars, larger, tick, spec, now, self._inner(market)),
             "open_position": _describe(held, now) if held else None,
             "account": {
                 "equity": account.equity,
@@ -214,8 +333,21 @@ class Engine:
                 "lessons": recall(self.store, symbol, STRATEGY),
             },
         }
-        self._asked[symbol] = (market, bars)
-        mind.ask(symbol, facts)
+        if said := for_decision(self.store, symbol):
+            facts["owner_says"] = said
+        self._asked[symbol] = (market, bars, now)
+        mind.ask(symbol, facts, why)
+
+    def _inner(self, market: MarketConfig) -> Bars | None:
+        """Shorter bars, enough to cover the one that is still running."""
+        seconds = TIMEFRAMES[market.timeframe]
+        length = "M15" if seconds > 3600 else "M5"
+        if seconds <= TIMEFRAMES[length]:
+            return None
+        try:
+            return self.broker.bars(market.symbol, length, seconds // TIMEFRAMES[length])
+        except FatalError:
+            return None  # the prices of a test come in one length only
 
     def _note(
         self, market: MarketConfig, bars: Bars, now: float, result: str, reasons: list[str]
@@ -225,37 +357,99 @@ class Engine:
 
     def _follow(self, answer: Answer, now: float) -> None:
         """Carry out what the AI decided, or write down why not."""
-        market, bars = self._asked.pop(answer.symbol)
-        verdict = answer.verdict
-        if verdict is None:
-            if not self._is_mind_silent:
-                self._notify(f"The AI cannot decide right now, so nothing opens: {answer.problem}")
-            self._is_mind_silent = True
-            self._note(market, bars, now, "no trade", [f"{STRATEGY}: {answer.problem}"])
-            return
-        self._is_mind_silent = False
-        reasons = [f"{STRATEGY}: {verdict.action}. {verdict.reason[:600]}"]
+        market, bars, asked = self._asked.pop(answer.symbol)
         held = next((p for p in self.broker.positions() if p.symbol == answer.symbol), None)
-        if verdict.action == "wait" or (verdict.action == "close") != bool(held):
-            self._note(market, bars, now, "holding" if held else "no trade", reasons)
-            return
-        seconds = TIMEFRAMES[market.timeframe]
         tick = self._quote(answer.symbol, now, _QUOTE_AGE)
-        if tick is None or now - (int(bars.time[-1]) + seconds) > seconds * _OLDEST_THOUGHT:
-            self._note(market, bars, now, "no trade", [*reasons, "the answer came too late"])
+        verdict, is_late = answer.verdict, now - asked > TIMEFRAMES[market.timeframe] * _LATE
+        if verdict is None:
+            reasons = [f"{STRATEGY}: {answer.problem}"]
+            result = self._without_ai(answer, held, reasons, now)
+        else:
+            self._is_mind_silent = False
+            reasons = [f"{STRATEGY}: {verdict.action}. {verdict.reason[:600]}"]
+            result = self._carry_out(answer, market, bars, None if is_late else tick, held, reasons)
+        self._note(market, bars, now, result, reasons)
+        self.team.write_down(answer, tick, now, result, reasons, held)
+        self._wake[answer.symbol] = self._levels(answer, tick)
+        self._show(answer, tick, result, reasons)
+
+    def _show(self, answer: Answer, tick: Tick | None, result: str, reasons: list[str]) -> None:
+        """The part made of code and the result, for the owner who watches."""
+        if self._mind is None:
             return
-        may = mandate(self.config, self.store).may
+        symbol, live, checks = answer.symbol, self._mind.live, "; ".join(reasons[1:])
+        is_done, lots = result in ("opened", "closed"), None
+        if checks or is_done:
+            live.step(symbol, "guard", "done" if is_done else "failed", checks or "Within limits.")
+        if is_done:
+            row = next(iter(self.store.orders("open", "closed")[::-1]), None)
+            lots = row["volume"] if row and result == "opened" else None
+            size = f" {lots:g} lot" if lots else ""
+            live.step(symbol, "executor", "done", f"{symbol} {result}{size}")
+        plan = None
+        if answer.verdict and tick:
+            price = tick.bid if answer.verdict.action == "sell" else tick.ask
+            keys = {"action", "stop", "target"}
+            plan = {**answer.verdict.model_dump(include=keys), "price": price, "lots": lots}
+        live.end(symbol, result, self._wake.get(symbol, (0, 0)), plan)
+
+    def _without_ai(
+        self, answer: Answer, held: Position | None, reasons: list[str], now: float
+    ) -> str:
+        """No AI answered. Nothing opens; a position whose reason is gone is closed by code."""
+        if not self._is_mind_silent:
+            text = f"The AI cannot decide right now, so nothing opens: {answer.problem}"
+            self._notify(text)
+            did = "Nothing opens. Stops, targets and loss limits go on working without it."
+            self.store.log_incident(now, "ai", answer.symbol, answer.problem, did)
+        self._is_mind_silent = True
+        if held is None:
+            return "no trade"
+        model = answer.known.get("trained_model")
+        own, other = ("buy", "sell") if held.side > 0 else ("sell", "buy")
+        if not model:
+            return "holding"
+        need = model["chance_needed"]
+        if model[f"chance_{own}_wins"] < need <= model[f"chance_{other}_wins"]:
+            reasons.append("the trained model now points the other way")
+            self.executor.close(held, reasons[-1])
+            return "closed"
+        return "holding"
+
+    def _carry_out(
+        self,
+        answer: Answer,
+        market: MarketConfig,
+        bars: Bars,
+        tick: Tick | None,
+        held: Position | None,
+        reasons: list[str],
+    ) -> str:
+        verdict = answer.verdict
+        assert verdict is not None  # noqa: S101 - asked before
+        if verdict.action == "wait" or (verdict.action == "close") != bool(held):
+            return "holding" if held else "no trade"
+        if tick is None:
+            reasons.append("the answer came too late")
+            return "holding" if held else "no trade"
+        may = mandate(self.config).may
         if held:
             if may == "act":
                 self.executor.close(held, "the AI sees no reason for it any more")
-            self._note(market, bars, now, "closed" if may == "act" else "holding", reasons)
-            return
+            return "closed" if may == "act" else "holding"
+        if self.team.is_benched:
+            reasons.append("the AI only thinks along until its views are good again")
+            return "no trade"
         side = 1 if verdict.action == "buy" else -1
-        want = Intent(
-            answer.symbol, side, verdict.stop, verdict.target, verdict.share, verdict.reason
-        )
-        result = self._open(want, market, bars, tick, reasons, may)
-        self._note(market, bars, now, result, reasons)
+        release = fresh_release(answer.known)
+        if release and not supporters(answer.known, side):
+            reasons.append(
+                f"news: {release} alone is no reason, neither the model nor a strategy agrees"
+            )
+            return "no trade"
+        share = verdict.share * self.team.share
+        want = Intent(answer.symbol, side, verdict.stop, verdict.target, share, verdict.reason)
+        return self._open(want, market, bars, tick, reasons, may, self.team.second_opinions(answer))
 
     def _open(
         self,
@@ -265,23 +459,27 @@ class Engine:
         tick: Tick,
         reasons: list[str],
         may: str,
+        others: list[tuple[Opinion, bool]],
     ) -> str:
         now, spec = self.broker.now(), self.broker.spec(want.symbol)
         signal = to_signal(want, tick, spec, self.config.brain.max_spread_to_stop)
         if isinstance(signal, str):
             reasons.append(signal)
             return "no trade"
-        decision = self.brain.advise(signal, reasons, now, bars)
-        if decision.signal is None:
+        if wide := spread_problem(bars, tick, signal.stop_distance):
+            reasons.append(wide)
             return "no trade"
-        size = size_position(
-            spec,
-            self.broker.account().equity,
-            signal.stop_distance,
-            min(max(want.share, LEAST_SHARE), 1.0) * decision.multiplier,
-            self.config.risk,
-            self.config.costs.commission_per_lot,
-        )
+        decision = self.brain.advise(signal, reasons, now, bars)
+        multiplier = decision.multiplier if decision.signal else 0.0
+        for opinion, counts in others:
+            reasons.append(opinion.reason + ("" if counts else " (not counted)"))
+            multiplier *= opinion.multiplier if counts else 1.0
+        said = [*decision.opinions, *(opinion for opinion, _ in others)]
+        self._remember(market, Decision(None, considered=signal, opinions=said), tick, now)
+        if multiplier == 0:
+            return "no trade"
+        share = min(max(want.share, LEAST_SHARE), 1.0) * multiplier
+        size = size_for(self.config, self.broker, self.guard, signal, share, tick.ask)
         if size.volume <= 0:
             reasons.append(size.reason)
             return "no trade"
@@ -299,9 +497,7 @@ class Engine:
         return self.executor.open(signal, size, tick, spec, int(bars.time[-1]), None, against)
 
     # --- decisions of the strategies ---
-    def _decide(
-        self, market: MarketConfig, bars: Bars, tick: Tick, account: Account, now: float
-    ) -> str:
+    def _decide(self, market: MarketConfig, bars: Bars, tick: Tick, now: float) -> str:
         positions = self.broker.positions()
         if any(p.symbol == market.symbol for p in positions):
             return "holding"
@@ -318,13 +514,11 @@ class Engine:
         if decision.signal is None:
             self.store.log_decision(now, market.symbol, "no trade", decision.reasons)
             return "no trade"
-        size = size_position(
-            spec,
-            account.equity,
-            decision.signal.stop_distance,
-            decision.multiplier,
-            self.config.risk,
-            self.config.costs.commission_per_lot,
+        if wide := spread_problem(bars, tick, decision.signal.stop_distance):
+            self.store.log_decision(now, market.symbol, "no trade", [*decision.reasons, wide])
+            return "no trade"
+        size = size_for(
+            self.config, self.broker, self.guard, decision.signal, decision.multiplier, tick.ask
         )
         if size.volume <= 0:
             reasons = [*decision.reasons, size.reason]

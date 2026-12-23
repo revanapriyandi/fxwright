@@ -1,6 +1,6 @@
 """Language models of many providers behind one small interface."""
 
-from fxwright.ai.access import Catalog, Keys, health_of, is_ready, route
+from fxwright.ai.access import Catalog, Keys, health_of, is_ready, preferring, route
 from fxwright.ai.model import Call, Model, Problem, Result, Results, Said, Task, Turn, User
 from fxwright.ai.providers import PROVIDERS, Provider
 
@@ -20,5 +20,6 @@ __all__ = [
     "User",
     "health_of",
     "is_ready",
+    "preferring",
     "route",
 ]

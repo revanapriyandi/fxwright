@@ -17,6 +17,8 @@ from fxwright.config.schema import (
     NewsConfig,
     RiskConfig,
     ServiceConfig,
+    TeamConfig,
+    TeamMember,
     TurmoilConfig,
 )
 
@@ -36,6 +38,8 @@ __all__ = [
     "NewsConfig",
     "RiskConfig",
     "ServiceConfig",
+    "TeamConfig",
+    "TeamMember",
     "TurmoilConfig",
     "add_secrets",
     "load_config",

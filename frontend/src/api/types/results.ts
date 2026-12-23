@@ -66,6 +66,7 @@ export interface Backtest {
 export interface Check {
   ok: boolean | null;
   text: string;
+  about?: 'account' | 'ai' | 'markets' | 'world';
 }
 
 export interface Size {

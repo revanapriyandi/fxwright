@@ -50,7 +50,7 @@ usable only after its publication day has passed, in training and live alike.
 ## Learning in the background
 
 On first start the bot downloads up to five years of bars into its own archive. The archive only
-grows, so training data outlives what the broker keeps. Every 24 hours a separate process retrains
+grows, so training data outlives what the broker keeps. Every week a separate process retrains
 everything and trading continues meanwhile.
 
 1. The first 40% of history only trains.

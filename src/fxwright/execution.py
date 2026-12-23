@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import math
 from collections.abc import Callable
+from typing import Any
 
 from fxwright.brokers.base import Broker
+from fxwright.config import Config
 from fxwright.domain import Order, Position, SendResult, SendStatus, Signal, SymbolSpec, Tick
-from fxwright.risk import RiskGuard, Size
+from fxwright.risk import RiskGuard, Size, exposure, size_position
 from fxwright.store import Store
 
 log = logging.getLogger(__name__)
@@ -21,12 +24,41 @@ _GIVE_UP_SECONDS = 120  # an order the broker still does not know after this nev
 def blocks(guard: RiskGuard, broker: Broker, store: Store, symbol: str) -> list[str]:
     """Every reason not to open a position now, the same for strategies and for the AI."""
     positions = broker.positions()
-    found = guard.blocks(broker.account(), positions, broker.now())
+    now = broker.now()
+    found = guard.blocks(broker.account(), positions, now) + guard.blocks_market(symbol, now)
     if any(p.symbol == symbol for p in positions):
         found.append(f"there is already a position in {symbol}")
     if store.orders("sending", "unknown"):
         found.append("an earlier order is still unresolved")
+    equity = broker.account().equity
+    risk = exposure([*positions, *broker.foreign()], broker.spec).risk
+    if equity > 0 and risk / equity * 100 >= guard.most_open_risk_pct:
+        found.append(
+            f"open positions already risk {risk / equity:.1%}, the limit is "
+            f"{guard.most_open_risk_pct:g}%"
+        )
     return found
+
+
+def size_for(
+    config: Config, broker: Broker, guard: RiskGuard, signal: Signal, share: float, price: float
+) -> Size:
+    """The volume that fits next to everything that is open, the owner's positions included."""
+    spec, equity = broker.spec(signal.symbol), broker.account().equity
+    now = exposure([*broker.positions(), *broker.foreign()], broker.spec)
+    worth = spec.money(price, 1.0)  # of one lot
+    left = config.risk.max_leverage * equity - now.notional
+    return size_position(
+        spec,
+        equity,
+        signal.stop_distance,
+        share,
+        config.risk,
+        config.costs.commission_per_lot,
+        scale=guard.scale,
+        room=max(equity * guard.most_open_risk_pct / 100 - now.risk, 0.0),
+        most=max(left, 0.0) / worth if worth > 0 else math.inf,
+    )
 
 
 def order_tag(signal: Signal, bar_time: int) -> str:
@@ -94,9 +126,15 @@ class Executor:
         if result.status is SendStatus.UNKNOWN:
             self._store.update_order(tag, status="unknown", message=result.message)
             self._notify(f"Order {tag} has an unknown outcome, reconciling: {result.message}")
+            did = "Looks the order up at the broker first. Nothing is sent again meanwhile."
+            what = f"no reply to an order: {result.message}"
+            self._store.log_incident(self._broker.now(), "lost reply", signal.symbol, what, did)
             return "unknown"
         self._store.update_order(tag, status="failed", message=result.message)
         self._notify(f"Order for {signal.symbol} rejected: {result.message}")
+        what = f"the broker rejected an order: {result.message}"
+        did = "No trade. The next bar is judged afresh."
+        self._store.log_incident(self._broker.now(), "rejected", signal.symbol, what, did)
         return "rejected"
 
     @staticmethod
@@ -152,6 +190,10 @@ class Executor:
             r = f" ({trade.pnl / row['risk_money']:+.2f}R)" if row["risk_money"] else ""
             self._notify(f"Closed {row['symbol']} {trade.pnl:+.2f}{r}")
 
+        for row in self._store.orders("open"):
+            if (p := positions.get(row["ticket"])) is not None:
+                self._notice_changes(row, p)
+
         for ticket, p in positions.items():
             if ticket not in known:
                 tag = p.tag if p.tag.startswith("fxw-") else f"adopted-{ticket}"
@@ -160,3 +202,26 @@ class Executor:
             if p.sl <= 0:
                 self.close(p, "position has no stop loss")
         return closed
+
+    def _notice_changes(self, row: Any, p: Position) -> None:
+        """The broker is right: a position somebody changed is journalled as it is now."""
+        tick = self._broker.spec(p.symbol).tick_size
+        if abs(p.volume - row["volume"]) > 1e-9:
+            self._store.update_order(row["tag"], volume=p.volume)
+            is_new = row["ticket"] and self._broker.now() - row["created"] < _GIVE_UP_SECONDS
+            what = "filled only in part" if is_new else "changed in size"
+            self._report(p.symbol, "volume", f"{what}: {row['volume']:g} to {p.volume:g} lot")
+            if is_new and row["volume"]:  # a smaller trade also risks less
+                risk = row["risk_money"] * p.volume / row["volume"]
+                self._store.update_order(row["tag"], risk_money=risk)
+        for name, value in (("sl", p.sl), ("tp", p.tp)):
+            before = row[name]
+            if before is not None and abs(value - before) > 1.5 * tick:
+                self._store.update_order(row["tag"], **{name: value})
+                label = "stop" if name == "sl" else "target"
+                self._report(p.symbol, "changed", f"{label} moved: {before:g} to {value:g}")
+
+    def _report(self, symbol: str, kind: str, what: str) -> None:
+        did = "The journal and all limits follow the position as it is now."
+        self._store.log_incident(self._broker.now(), kind, symbol, what, did)
+        self._notify(f"{symbol} {what}")

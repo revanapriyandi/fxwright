@@ -7,9 +7,10 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+from fxwright import live
 from fxwright.domain import FatalError
 from fxwright.indicators import INDICATORS
-from fxwright.web import settings, views
+from fxwright.web import settings, team, views
 from fxwright.web.app import App
 from fxwright.web.feed import MOST_MARKETS
 from fxwright.web.inputs import json_object, number, problem
@@ -111,6 +112,19 @@ GET: dict[str, Route] = {
     "/api/journal": lambda r: r.app.trading.log(r.query.get("source", "")),
     "/api/alerts": lambda r: r.app.alerts.all(),
     "/api/agent": lambda r: r.app.agent.state(),
+    "/api/team": lambda r: r.app.with_store(team.overview),
+    "/api/team/live": lambda r: {
+        **live.watch(r.app.config().data_dir),
+        **r.app.team.conversation(),
+    },
+    "/api/thoughts": lambda r: r.app.with_store(
+        lambda _, store: team.thoughts(
+            store, int(number(r.query, "limit", 60)), r.query.get("symbol", "")
+        )
+    ),
+    "/api/thought": lambda r: r.app.with_store(
+        lambda config, store: team.thought(config, store, int(number(r.query, "id")))
+    ),
     "/api/events": lambda r: r.app.events(),
     "/api/report": _report,
     "/api/market": _market,
@@ -141,6 +155,11 @@ POST: dict[str, Route] = {
         str(r.body.get("link", "")), str(r.body.get("language", "en"))
     ),
     "/api/ai/models": lambda r: r.app.models(r.body),
+    "/api/team/try": lambda r: r.app.team.attempt(r.body),
+    "/api/team/say": lambda r: r.app.team.say(r.body),
+    "/api/team/measure": lambda r: r.app.team.measure(r.body),
+    "/api/screen": lambda r: r.app.screen.act(r.body),
+    "/api/ai/code": lambda r: r.app.signed_in(str(r.body.get("code", ""))),
     "/api/ai/check": lambda r: r.app.check_ai(r.body),
     "/api/insight": lambda r: r.app.insights.ask(r.body),
     "/api/jev": lambda r: r.app.check_jev(r.body),

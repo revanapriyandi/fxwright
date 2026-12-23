@@ -21,7 +21,7 @@ from fxwright.config import Config
 from fxwright.data.context import ContextTable
 from fxwright.data.history import History
 from fxwright.execution import Notify
-from fxwright.service.models import price_source, save_models
+from fxwright.service.models import choose, load_models, price_source, save_models
 from fxwright.store import Store
 
 log = logging.getLogger(__name__)
@@ -138,6 +138,9 @@ class Learner:
         if isinstance(result, str):
             self.postpone(now, result)
             return None
+        last = self._store.get("learned")
+        if last and last["fingerprint"] == self.fingerprint:
+            result = choose(load_models(self._store), result)
         save_models(self._store, result, self.fingerprint, now)
         passed = [f"{m.strategy} on {m.symbol}" for m in result if m.qualified]
         self._notify(

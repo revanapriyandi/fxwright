@@ -1,0 +1,25 @@
+# docker compose up -d --build
+# The interface then answers on http://127.0.0.1:8787 of the server only. From your own computer:
+#   ssh -L 8790:127.0.0.1:8787 your-server      and open http://127.0.0.1:8790
+name: fxwright
+services:
+  fxwright:
+    build: .
+    image: fxwright
+    container_name: fxwright
+    restart: unless-stopped
+    # The interface listens on the loopback of the server, so nothing is open to the internet.
+    network_mode: host
+    init: false
+    shm_size: 256m
+    mem_limit: 3g
+    cpus: 1.5
+    pids_limit: 1024
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 30s
+    volumes:
+      - wine:/wine
+      - state:/app/state
+    logging: {driver: json-file, options: {max-size: 10m, max-file: "3"}}
+volumes: {wine: {}, state: {}}

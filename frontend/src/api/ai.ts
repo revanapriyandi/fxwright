@@ -21,7 +21,8 @@ export type InsightTopic =
   | 'event'
   | 'exposure'
   | 'log'
-  | 'settings';
+  | 'settings'
+  | 'agents';
 
 export const searchModels = (
   connection: AiConnection,

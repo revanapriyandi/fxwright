@@ -8,15 +8,18 @@ from __future__ import annotations
 
 from typing import Any, Literal, NamedTuple
 
+import numpy as np
+
 from fxwright.brain.experience import is_failing
 from fxwright.config import Config
-from fxwright.domain import Signal, SymbolSpec, Tick
+from fxwright.domain import Bars, Signal, SymbolSpec, Tick
 from fxwright.store import Store
 
 STRATEGY = "ai_agent"  # its name in the journal, next to those of the strategies
 LEAST_SHARE = 0.1
 _RECORD = 50
 _LEAST_REWARD = 0.5
+_WIDE_SPREAD, _SMALL_SPREAD = 1.5, 0.05  # of the usual one, and of the stop
 
 
 class Mandate(NamedTuple):
@@ -33,9 +36,9 @@ class Intent(NamedTuple):
     reason: str = ""
 
 
-def record(store: Store) -> dict[str, Any]:
+def record(store: Store, since: float = 0) -> dict[str, Any]:
     """How the AI's own trades went, in multiples of the risk."""
-    results = store.recent_r("", STRATEGY, 0, _RECORD)
+    results = store.recent_r("", STRATEGY, since, _RECORD)
     return {
         "trades": len(results),
         "mean_r": round(sum(results) / len(results), 2) if results else None,
@@ -44,19 +47,28 @@ def record(store: Store) -> dict[str, Any]:
     }
 
 
-def mandate(config: Config, store: Store) -> Mandate:
-    """How far the AI may go right now. Real money takes a yes of its own and a decent record."""
+def mandate(config: Config) -> Mandate:
+    """How far the AI may go. Real money takes a yes of its own, given once in the setup."""
     agent = config.agent
     if agent.permission == "look":
         return Mandate("look")
     if agent.permission == "suggest":
         return Mandate("ask")
-    if config.mode == "live":
-        if not agent.accept_live_risk:
-            return Mandate("ask", "Acting alone with real money still needs your yes.")
-        if record(store)["failing"]:
-            return Mandate("ask", "Its latest trades lost clearly, so it asks before every trade.")
+    if config.mode == "live" and not agent.accept_live_risk:
+        return Mandate("ask", "Acting alone with real money still needs your yes.")
     return Mandate("act")
+
+
+def spread_problem(bars: Bars, tick: Tick, stop_distance: float) -> str:
+    """The spread at news and at night can be several times the usual one of the same hour."""
+    if tick.spread <= stop_distance * _SMALL_SPREAD:
+        return ""
+    hours = bars.time // 3600 % 24
+    same = bars.spread[(hours == hours[-1]) & (bars.spread > 0)]
+    usual = float(np.median(same)) if len(same) >= 5 else 0.0
+    if usual and tick.spread > usual * _WIDE_SPREAD:
+        return f"the spread is {tick.spread / usual:.1f} times the usual one of this hour"
+    return ""
 
 
 def to_signal(want: Intent, tick: Tick, spec: SymbolSpec, max_spread: float) -> Signal | str:

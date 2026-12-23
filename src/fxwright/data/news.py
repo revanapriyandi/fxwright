@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 from typing import NamedTuple
+from unicodedata import category, normalize
 
 from fxwright.data.article import plain
 from fxwright.data.web import fetch
@@ -148,8 +149,13 @@ class Headlines:
             return None
 
 
+def _clean(text: str) -> str:
+    """No look-alike or invisible letters, which can turn a headline into something else."""
+    return "".join(c for c in normalize("NFKC", text) if category(c) not in ("Cf", "Cc")).strip()
+
+
 def _headline(item: ET.Element, url: str) -> Headline | None:
-    title, link = item.findtext("title", "").strip(), item.findtext("link", "").strip()
+    title, link = _clean(item.findtext("title", "")), item.findtext("link", "").strip()
     try:
         when = parsedate_to_datetime(item.findtext("pubDate", "")).timestamp()
     except ValueError:

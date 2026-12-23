@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import parse_qs, unquote, urlsplit
 
+from fxwright.ai.openrouter import DONE
 from fxwright.domain import BrokerError, FatalError
 from fxwright.web import routes
 from fxwright.web.auth import PASSWORD, is_loopback
@@ -96,12 +97,17 @@ class Handler(BaseHTTPRequestHandler):
         app = self.server.app
         if path == "/api/ping":
             self._json(200, {"app": "fxwright"})
+        elif path == "/signed-in":  # back from the page of OpenRouter, in the owner's browser
+            app.signed_in(query.get("code", ""), query.get("state", "")[:200])
+            self._send(200, DONE, "text/html; charset=utf-8")
         elif not path.startswith(("/api/", "/charts/")):
             self._file(_STATIC, path.lstrip("/") or "index.html")
         elif not self._is_logged_in():
             self._error(401, "Log in first.")
         elif path.startswith("/charts/"):
             self._file(app.config().data_dir / "charts", path.removeprefix("/charts/"))
+        elif path == "/api/screen":
+            self._send(200, app.screen.picture(), "image/jpeg")
         elif path == "/api/live":
             self._stream(query.get("symbols", "").split(",")[:_MOST_SYMBOLS])
         else:
@@ -136,7 +142,8 @@ class Handler(BaseHTTPRequestHandler):
         if cookie is None:
             self._error(401, "Wrong password.")
         else:
-            self._json(200, {"ok": True}, {"Set-Cookie": cookie})
+            is_https = self.headers.get("X-Forwarded-Proto") == "https"
+            self._json(200, {"ok": True}, {"Set-Cookie": cookie + "; Secure" * is_https})
 
     def _route(self, route: routes.Route | None, request: routes.Request) -> None:
         if route is None:

@@ -56,7 +56,6 @@ export const FIELDS = {
     'Setiap periode diuji oleh model yang belum pernah melihatnya.',
 
   // News, world, second opinion
-  'Stay out around major news': 'Jangan masuk di sekitar berita besar',
   'Before the event': 'Sebelum peristiwa',
   'After the event': 'Sesudah peristiwa',
   'When the calendar cannot be loaded': 'Bila kalender gagal dimuat',
@@ -94,4 +93,16 @@ export const FIELDS = {
   'Headline feeds for Claude': 'Sumber berita utama untuk Claude',
   'One RSS address per line.': 'Satu alamat RSS per baris.',
   'Longest wait for Claude': 'Tunggu Claude paling lama',
+  'Losing trades per market and day': 'Transaksi rugi per pasar per hari',
+  'That market then pauses until tomorrow, and the others go on.':
+    'Pasar itu lalu berhenti sampai besok, yang lain tetap jalan.',
+  'Rest in a market after a trade': 'Jeda di satu pasar setelah transaksi',
+  'Most worth of open trades': 'Nilai transaksi terbuka paling besar',
+  'In times your equity, your own positions included. A price gap can jump over any stop.':
+    'Dalam kelipatan ekuitas, termasuk posisi Anda sendiri. Celah harga bisa melompati stop mana pun.',
+  'Positions you open by hand': 'Posisi yang Anda buka sendiri',
+  'They always use up the limits. When looked after, they also get a stop if they have none, and close with the others at a loss limit.':
+    'Selalu memakai jatah batas risiko. Kalau ikut dikelola, posisi tanpa stop diberi stop, dan ikut ditutup saat batas rugi tercapai.',
+  'Only count their risk': 'Hitung risikonya saja',
+  'Look after them too': 'Kelola juga',
 };

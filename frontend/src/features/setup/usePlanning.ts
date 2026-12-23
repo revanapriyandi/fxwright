@@ -7,6 +7,7 @@ import type { Draft } from '@/components/forms/useDraft';
 import { lang } from '@/lib/i18n';
 
 import type { About } from './about';
+import { keep, type Kept } from './kept';
 
 export interface Planning {
   plan: TradingPlan | undefined;
@@ -39,10 +40,16 @@ function apply({ values, set }: Draft, plan: TradingPlan, about: About): void {
   });
 }
 
-export function usePlanning(draft: Draft, probe: Probe | null, about: About): Planning {
-  const [rules, setRules] = useState('');
+export function usePlanning(
+  draft: Draft,
+  probe: Probe | null,
+  about: About,
+  old: Kept | null,
+): Planning {
+  const [rules, setRules] = useState(old?.rules ?? '');
+  const [plan, setPlan] = useState(old?.plan ?? undefined);
   const { connections } = draft.values.ai as { connections: AiConnection[] };
-  const { mutate, data, isPending, error } = useMutation({
+  const { mutate, isPending, error } = useMutation({
     mutationFn: ({ withAi, told }: { withAi: boolean; told: About }) =>
       post<TradingPlan>('plan', {
         ai: withAi,
@@ -57,13 +64,15 @@ export function usePlanning(draft: Draft, probe: Probe | null, about: About): Pl
           answered: Object.keys(told.answers).length ? 'yes' : '',
         },
       }),
-    onSuccess: (plan, { told }) => {
-      apply(draft, plan, told);
-      setRules(plan.rules);
+    onSuccess: (made, { told }) => {
+      apply(draft, made, told);
+      setPlan(made);
+      setRules(made.rules);
+      keep({ plan: made, rules: made.rules });
     },
   });
   return {
-    plan: isPending ? undefined : data,
+    plan: isPending ? undefined : plan,
     isBusy: isPending,
     error,
     make: (withAi, told = about) => mutate({ withAi, told }),

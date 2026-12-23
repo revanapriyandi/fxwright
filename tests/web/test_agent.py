@@ -9,6 +9,7 @@ from typing import Any, NamedTuple
 import pytest
 
 from fxwright.ai import Call, Said
+from fxwright.config import Config
 from fxwright.domain import Account, SendResult, SendStatus, SymbolSpec, Tick
 from fxwright.intent import STRATEGY, Intent
 from fxwright.synthetic import EURUSD
@@ -220,6 +221,9 @@ class Position(NamedTuple):
     ticket: int
     symbol: str = "GBPUSD"
     side: int = 1
+    volume: float = 0.01
+    open_price: float = 1.1
+    sl: float = 1.099
 
 
 class Broker:
@@ -231,6 +235,9 @@ class Broker:
 
     def tick(self, symbol: str) -> Tick:
         return Tick(time.time(), 1.1, 1.1001)
+
+    def foreign(self) -> list[Position]:
+        return []
 
     def now(self) -> float:
         return WEDNESDAY
@@ -352,3 +359,16 @@ def test_the_playbook_reaches_the_ai(practice: Client, model: FakeModel) -> None
     for name in ("../x", "CON", "a/b", "", "x" * 80):
         assert practice.post("/api/playbook", {"name": name, "text": "x"})[0] == 409
     assert practice.post("/api/playbook/remove", {"name": "Rules"})[1] == []
+
+
+def test_awake_by_itself_it_leaves_trading_to_the_team(
+    practice: Client, model: FakeModel, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    order = {"symbol": "EURUSD", "side": 1, "sl": 1.0, "tp": 2.0, "share": 1, "reason": "x"}
+    app = configure(practice, mission="Watch gold", wake_minutes=30)
+    monkeypatch.setattr(Config, "is_led_by_ai", property(lambda _: True))
+    model.answers = [call("place_order", **order), text("ok")]
+    app.agent._start("look", "wake", "look", True)
+    (step,) = [i for i in rest(app)["items"] if i["kind"] == "act"]
+    assert step["state"] == "failed"
+    assert "Only the team" in step["text"]

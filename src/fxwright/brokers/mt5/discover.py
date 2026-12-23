@@ -39,9 +39,10 @@ def find_terminals() -> list[Terminal]:
     for key, program in programs.items():
         if not program.is_file():
             continue
-        # A portable terminal keeps its settings next to the program.
-        home = folders.get(_key(program.parent), program.parent)
-        server, login = last_account(home)
+        # A portable terminal keeps its settings next to the program, also when a data folder is
+        # left over from another start. The file written last tells which one is in use.
+        homes = [h for h in (folders.get(_key(program.parent)), program.parent) if h]
+        server, login = last_account(max(homes, key=_settings_age))
         name = program.parent.name
         found.append(Terminal(str(program), name, key in running, server, login))
     return sorted(found, key=lambda t: (not t.running, t.login is None, t.name))
@@ -59,6 +60,13 @@ def last_account(home: Path) -> tuple[str | None, str | None]:
     login = parser.get("Common", "Login", fallback="")
     known = login.isdigit() and int(login) > 0
     return server or None, mask(login) if known else None
+
+
+def _settings_age(home: Path) -> float:
+    try:
+        return (home / "config" / "common.ini").stat().st_mtime
+    except OSError:
+        return 0.0
 
 
 def mask(login: str | int) -> str:

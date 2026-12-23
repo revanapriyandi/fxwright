@@ -14,6 +14,7 @@ import yaml
 
 from fxwright import ai, checks, claude, packages, trial
 from fxwright.ai import codex_model, openrouter
+from fxwright.ai.elsewhere import Elsewhere, is_needed
 from fxwright.brain.strategies import STRATEGIES
 from fxwright.brokers import create_broker
 from fxwright.cli.common import Add, open_store
@@ -125,13 +126,23 @@ def use_ai(args: argparse.Namespace) -> int:
         print(ai.route(load_config(args.config), os.environ.get, "agent", 20).check())
         return 0
     data = args.config.parent / "data"
-    if args.provider == "openrouter":
-        name = ai.Keys.name("openrouter", args.account)
-        add_secrets(args.config.parent / ".env", {name: openrouter.sign_in()})
-    elif args.provider == "codex":
-        codex_model.sign_in(ai.Keys(os.environ.get, data).codex_home(args.account))
-    else:
-        claude.sign_in(data / "tools")
+    elsewhere = Elsewhere(data)
+    try:
+        if args.provider == "openrouter":
+            name = ai.Keys.name("openrouter", args.account)
+            key = (
+                openrouter.sign_in_elsewhere(args.origin, elsewhere)
+                if is_needed()
+                else openrouter.sign_in()
+            )
+            add_secrets(args.config.parent / ".env", {name: key})
+        elif args.provider == "codex":
+            home = ai.Keys(os.environ.get, data).codex_home(args.account)
+            codex_model.sign_in(home, elsewhere)
+        else:
+            claude.sign_in(data / "tools", elsewhere)
+    finally:
+        elsewhere.done()
     print("Signed in.")
     return 0
 
@@ -160,5 +171,7 @@ def register(add: Add) -> None:
     signs_in = ("claude", "codex", "openrouter")
     parser.add_argument("provider", nargs="?", choices=signs_in, default="claude")
     parser.add_argument("--account", type=int, default=1, help="1 to 9, for several accounts")
+    text = "address of the interface in your browser"
+    parser.add_argument("--origin", default="http://localhost:8787", help=text)
     text = "fill a new practice account with simulated trading"
     add("practice", practice, text).add_argument("--days", type=int, default=90)

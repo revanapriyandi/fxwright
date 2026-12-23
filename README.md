@@ -76,25 +76,32 @@ flowchart LR
   P[Your broker's prices] --> M[Trained model]
   P --> S[Tested strategies]
   P --> C[Chart and indicators]
-  N[News, calendar, VIX] --> AI
+  N[News, calendar] --> Q{{Researcher}}
+  Q --> AI
   L[Its record and lessons] --> AI
-  R[Your rules in Markdown] --> AI
-  M --> AI{{Language model<br/>buy, sell, wait or close}}
+  R[Your rules, and what you say] --> AI
+  M --> AI{{Decision maker<br/>buy, sell, wait or close}}
   S --> AI
   C --> AI
-  AI --> K[Limits in code] --> B[MetaTrader 5]
+  AI --> O{{Your own agents<br/>may shrink or cancel}}
+  O --> K[Risk guard in code] --> X[Executor in code] --> B[MetaTrader 5]
   B --> L
 ```
 
+A **team of agents** runs around the clock and sends its own orders. You watch it at work in a 3D
+meeting room, speak up at the table, and add agents of your own: [the team](docs/agents.md).
+
 - **Waiting is the normal answer.** A trade needs independent evidence that agrees.
-- **It writes down a lesson** after every trade, and reads the fitting ones before the next.
-- **It retrains its own model** every 24 hours while trading continues.
-- **It knows what you do by hand.** Your own positions count as risk already taken, and it never
-  touches them without asking.
+- **It answers fast.** A named price, a jump, news that matters or your own trade calls the team at
+  once. In our test an answer took 7 to 9 seconds.
+- **News is a plan, not a blackout.** But a release alone never opens a trade.
+- **It retrains its own model** every week. A new one has to beat the old one first.
+- **It knows what you do by hand.** Your own positions use up its limits, and it looks again at once.
+- **It steps back.** An AI that clearly loses stops trading by itself until its views are good again.
 - **It survives trouble.** Orders are never sent twice, stops live at the broker, and it reconnects
   and reconciles by itself.
 
-More: [the AI](docs/ai.md) · [strategies and testing](docs/brain.md) ·
+More: [the team](docs/agents.md) · [what the design rests on](docs/research.md) · [the AI](docs/ai.md) · [strategies and testing](docs/brain.md) ·
 [architecture](docs/architecture.md)
 
 ## What you get

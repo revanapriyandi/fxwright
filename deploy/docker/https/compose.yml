@@ -1,0 +1,19 @@
+# FXWRIGHT_DOMAIN=trading.example.com docker compose up -d
+# Open port 443 for the addresses of Cloudflare only: https://www.cloudflare.com/ips
+name: fxwright-https
+services:
+  caddy:
+    image: caddy:2-alpine
+    container_name: fxwright-https
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      FXWRIGHT_DOMAIN: ${FXWRIGHT_DOMAIN:?set the name of your domain}
+    mem_limit: 128m
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - data:/data
+    logging: {driver: json-file, options: {max-size: 5m, max-file: "2"}}
+volumes: {data: {}}

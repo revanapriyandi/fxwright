@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import tempfile
 import threading
 import time
@@ -14,11 +15,13 @@ from typing import Any
 from pydantic import ValidationError
 
 from fxwright import __version__, ai
+from fxwright.ai.elsewhere import Elsewhere
 from fxwright.brokers.mt5 import discover
 from fxwright.config import AIConnection, Config, read_config, read_env
 from fxwright.data.history import History
 from fxwright.data.news import CALENDAR_FILE, Calendar, Headline, Headlines
 from fxwright.domain import TIMEFRAMES, FatalError, SymbolSpec
+from fxwright.engine import DECIDE_NOW
 from fxwright.jev import Jev, check, connect
 from fxwright.memory import Memory
 from fxwright.notify import Notifier
@@ -40,6 +43,8 @@ from fxwright.web.marker import Marker
 from fxwright.web.planner import plan
 from fxwright.web.process import is_locked, open_store
 from fxwright.web.reader import Reader
+from fxwright.web.screen import Screen
+from fxwright.web.team import TeamDesk
 from fxwright.web.trading import Trading
 
 YEAR = 365 * 86_400
@@ -72,6 +77,8 @@ class App:
         self.insights = Insights(self.light_model)
         self._marker = Marker(self._jev)
         self._catalog = ai.Catalog()
+        self.screen = Screen()
+        self.team: TeamDesk = TeamDesk(self)
 
     def secret(self, name: str) -> str | None:
         return os.environ.get(name) or read_env(self.path.parent / ".env").get(name) or None
@@ -165,6 +172,7 @@ class App:
             "configured": self.path.exists(),
             "problem": None,
             "jobs": self.jobs.state,
+            "sign_in": self._sign_in_note(),
             "status": None,
         }
         if self.path.exists():
@@ -173,6 +181,34 @@ class App:
             except FatalError as exc:  # config.yaml was edited by hand and is broken
                 answer["problem"] = str(exc)
         return answer
+
+    def _elsewhere(self) -> Elsewhere | None:
+        """The sign-in that waits for the owner on another device, when there is one."""
+        is_running = self.jobs.state.get("ai", {}).get("running")
+        return Elsewhere(self.path.parent / "data") if is_running else None
+
+    def _sign_in_note(self) -> dict[str, Any] | None:
+        waiting = self._elsewhere()
+        return waiting.note() if waiting else None
+
+    def _leave_sign_in(self) -> None:
+        """A new sign-in takes the place of one that nobody finished."""
+        for _ in range(50):
+            waiting = self._elsewhere()
+            if waiting is None:
+                return
+            waiting.cancel()
+            time.sleep(0.2)
+
+    def signed_in(self, code: str, state: str = "") -> dict[str, bool]:
+        """Hands over what the sign-in page gave. The waiting process checks it."""
+        waiting = self._elsewhere()
+        if waiting is None or waiting.note() is None:
+            raise FatalError("No sign-in is waiting. Start it again.")
+        if not code.strip() or len(code) > 4000 or any(ord(c) < 32 for c in code.strip()):
+            raise problem("code", "enter the code from the sign-in page")
+        waiting.answer({"code": code.strip(), "state": state})
+        return {"ok": True}
 
     def _status(self, config: Config, store: Store) -> dict[str, Any]:
         process, beat = store.get("process") or {}, store.get("heartbeat") or {}
@@ -215,6 +251,7 @@ class App:
         return {
             "supported": discover.is_supported(),
             "connector": installed()["mt5"],
+            "remote": self.screen.is_there,
             "terminals": [asdict(terminal) for terminal in discover.find_terminals()],
         }
 
@@ -244,6 +281,10 @@ class App:
             self.with_store(lambda config, store: _set_halt(config, store, action == "halt"))
         elif action == "learn":
             self.with_store(self._learn)
+        elif action == "decide":
+            if not self.is_running():
+                raise FatalError("The bot is switched off. Start it first.")
+            self.with_store(lambda _, store: store.set(DECIDE_NOW, True))
         else:
             raise problem("action", "unknown action")
         return self.state()
@@ -282,6 +323,8 @@ class App:
             self.jobs.start_draft("add", {}, {}, body["package"])
         elif name == "ai":
             self._ai(body)
+        elif name == "verify":
+            self._verify(body)
         elif name in ("doctor", "practice", "trial"):
             self.jobs.start(str(name))
         else:
@@ -297,11 +340,23 @@ class App:
         given = settings.clean_secrets(body.get("secrets") or {})
         self.jobs.start_draft("probe", draft, {**known, **given})
 
+    def _verify(self, body: dict[str, Any]) -> None:
+        """Every check of the setup, before anything is saved or started."""
+        draft = settings.validate(body.get("config")).model_dump(mode="json")
+        given = settings.clean_secrets(body.get("secrets") or {})
+        known = read_env(self.path.parent / ".env")
+        folder = str(self.path.parent.resolve() / "data")  # holds the sign-ins of the AIs
+        self.jobs.start_draft("verify", {**draft, "data_dir": folder}, {**known, **given})
+
     def _ai(self, body: dict[str, Any]) -> None:
         provider, account = body.get("provider"), int(number(body, "account", 1))
         if provider not in ("claude", "codex", "openrouter") or not 1 <= account <= 9:
             raise problem("provider", "unknown provider")
-        self.jobs.start("ai", "login", provider, "--account", str(account))
+        origin = str(body.get("origin", "http://localhost:8787"))
+        if not re.fullmatch(r"https://[a-z0-9.-]{1,200}|http://localhost:\d{2,5}", origin):
+            raise problem("origin", "must be the address of the interface")
+        self._leave_sign_in()
+        self.jobs.start("ai", "login", provider, "--account", str(account), "--origin", origin)
 
     def check_jev(self, body: dict[str, Any]) -> dict[str, Any]:
         """Try a key and a route before they are saved."""

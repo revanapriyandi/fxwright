@@ -2,12 +2,15 @@ import { ChevronUp } from 'lucide-react';
 import { type ReactElement, useState } from 'react';
 import { useNavigate } from 'react-router';
 
+import { useTeamLive } from '@/api/team';
 import type { JobState } from '@/api/types';
+import type { TeamLive } from '@/api/types/team';
 import { isGettingReady, startSteps, startupHidden } from '@/components/bot/startup';
 import { useLive } from '@/components/status';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Progress } from '@/components/ui/progress';
 import { Spinner } from '@/components/ui/spinner';
+import { agentName } from '@/components/team/look';
 import { standOf } from '@/components/Working';
 import { t } from '@/lib/i18n';
 
@@ -34,10 +37,28 @@ const JOBS: Record<string, string> = {
 
 const isRunning = ([, job]: [string, JobState]): boolean => job.running;
 
+/** The markets the agents think about now, each with the agent whose turn it is. */
+function thinking(live: TeamLive | undefined, open: () => void): Work[] {
+  return Object.entries(live?.rounds ?? {})
+    .filter(([, { ended }]) => ended === null)
+    .map(([symbol, { steps }]) => {
+      const busy = steps.filter(({ state }) => state === 'working');
+      const done = steps.filter(({ state }) => state === 'done').length;
+      return {
+        id: `team:${symbol}`,
+        name: t('The agents think about {symbol}', { symbol }),
+        text: busy.map(({ name }) => agentName(name)).join(', '),
+        share: ((done + (busy.length ? 0.5 : 0)) / steps.length) * 100,
+        open,
+      };
+    });
+}
+
 function useWork(): Work[] {
   const { status, jobs } = useLive();
   const isHidden = startupHidden.use();
   const go = useNavigate();
+  const { data: live } = useTeamLive();
   const work: Work[] = Object.entries(jobs)
     .filter(isRunning)
     .map(([id]) => ({ id, name: JOBS[id] ?? id, open: () => void go('/tools') }));
@@ -52,6 +73,7 @@ function useWork(): Work[] {
     const open = (): void => void go('/strategies');
     work.unshift({ id: 'learning', name: t('Training the model again'), open });
   }
+  if (status.bot.running) work.push(...thinking(live, () => void go('/agents')));
   return work;
 }
 

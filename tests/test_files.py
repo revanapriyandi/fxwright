@@ -47,3 +47,13 @@ def test_a_writer_waits_for_a_file_that_is_open(tmp_path: Path) -> None:
     write(file, "new")
     holder.join()
     assert file.read_text() == "new"
+
+
+def test_many_may_write_at_once(tmp_path: Path) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+
+    path = tmp_path / "shared.json"
+    with ThreadPoolExecutor(8) as pool:
+        list(pool.map(lambda n: write(path, f"{n}" * 500), range(8)))
+    assert len(set(read(path))) == 1  # one of them as a whole, not a mixture
+    assert [one.name for one in tmp_path.iterdir()] == ["shared.json"]

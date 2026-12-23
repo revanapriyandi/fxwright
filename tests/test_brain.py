@@ -16,6 +16,7 @@ from fxwright.brain.statistics import cross_validate_choice, deflated_sharpe
 from fxwright.config import Config, CostConfig
 from fxwright.data.context import build_table, empty_table
 from fxwright.domain import Bars, Decision, Signal, Tick
+from fxwright.service.models import choose
 from fxwright.synthetic import EURUSD, synthetic_market
 
 EVERY = ["ai_forecast", "trend_breakout", "session_breakout", "mean_reversion"]
@@ -172,3 +173,18 @@ def test_advisors_can_veto_and_shrink_but_never_enlarge(
     vetoed = decide(make_config(), [], 0.0)
     assert vetoed.signal is None
     assert "advisor" in vetoed.reasons
+
+
+def test_a_new_model_has_to_beat_the_old_one(model: Callable[..., StrategyModel]) -> None:
+    def one(factor: float, created: float = 0.0, qualified: bool = True) -> StrategyModel:
+        return model(qualified, created=created, stats={"profit_factor": factor})
+
+    old, week = one(1.3), 7 * 86_400.0
+    assert choose([], [old]) == [old]
+    better, worse = one(1.4, week), one(1.2, week)
+    assert choose([old], [better]) == [better]
+    assert choose([old], [worse]) == [old]
+    failed = one(1.0, week, qualified=False)
+    assert choose([old], [failed]) == [failed]  # outdated proof is no proof
+    late = one(1.2, 100 * 86_400.0)
+    assert choose([old], [late]) == [late]

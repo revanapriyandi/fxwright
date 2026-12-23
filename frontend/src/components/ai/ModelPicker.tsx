@@ -19,7 +19,7 @@ import { formatNumber } from '@/lib/format';
 import { t } from '@/lib/i18n';
 import { useDebounced } from '@/lib/useDebounced';
 
-import type { ConnectionProps } from './ConnectionCard';
+import type { ConnectionProps } from './ConnectionPanel';
 import { isReady } from './connections';
 
 const priceOf = (price: [number, number] | null): string =>

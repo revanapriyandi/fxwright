@@ -8,9 +8,9 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { t, tx } from '@/lib/i18n';
 
 import { Block } from '../Block';
+import { Limits } from '../Limits';
 import { FollowUp } from './FollowUp';
 import { Proposal } from './Proposal';
-import { StartPanel } from './StartPanel';
 import type { Setup } from '../types';
 
 const Waiting = ({ hasAi }: { hasAi: boolean }): ReactElement => (
@@ -30,7 +30,7 @@ const Waiting = ({ hasAi }: { hasAi: boolean }): ReactElement => (
   </Block>
 );
 
-/** What the AI worked out, and the button that starts it. */
+/** What the AI worked out from the answers and the account. */
 export function PlanStep({ setup }: { setup: Setup }): ReactElement {
   const { plan, isBusy, error, make, hasAi } = setup.planning;
   if (isBusy) return <Waiting hasAi={hasAi} />;
@@ -59,7 +59,9 @@ export function PlanStep({ setup }: { setup: Setup }): ReactElement {
         )}
         <Proposal setup={setup} plan={plan} />
       </div>
-      <StartPanel setup={setup} />
+      <div className="lg:sticky lg:top-20">
+        <Limits setup={setup} />
+      </div>
     </div>
   );
 }

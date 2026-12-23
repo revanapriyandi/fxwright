@@ -1,0 +1,1 @@
+import{At as e,Rn as t,vo as n}from"./index-DygwCOF_.js";var r=n();function i({query:n,size:i,children:a}){return n.data===void 0?n.error?r.jsx(t,{tone:`bad`,children:n.error.message}):r.jsx(e,{chart:i}):r.jsx(r.Fragment,{children:a(n.data)})}export{i as t};

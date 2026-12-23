@@ -169,4 +169,15 @@ export const FIXED: Partial<Record<string, string>> = {
     'Batas rugi harian tidak boleh di bawah risiko per transaksi',
   'each symbol may appear only once in markets':
     'Setiap simbol hanya boleh muncul sekali',
+  'No sign-in is waiting. Start it again.':
+    'Tidak ada proses masuk yang menunggu. Mulai lagi.',
+  'enter the code from the sign-in page': 'masukkan kode dari halaman masuk',
+  'Nobody signed in in time.': 'Tidak ada yang masuk sampai batas waktu.',
+  'MetaTrader 5 lets robots trade': 'MetaTrader 5 mengizinkan robot trading',
+  'no positions opened by hand': 'tidak ada posisi yang dibuka manual',
+  'the calendar of events is loaded': 'jadwal berita ekonomi sudah dimuat',
+  'the calendar of events does not answer right now':
+    'jadwal berita ekonomi sedang tidak menjawab',
+  'no source of headlines answers right now': 'sumber berita sedang tidak menjawab',
+  'the AI declined to answer': 'AI menolak menjawab',
 };

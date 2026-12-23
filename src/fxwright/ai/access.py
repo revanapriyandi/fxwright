@@ -17,7 +17,7 @@ from fxwright.ai.model import Model, Problem, Task
 from fxwright.ai.open_model import OpenModel, list_models
 from fxwright.ai.providers import PROVIDERS
 from fxwright.ai.router import Candidate, Health, Router
-from fxwright.config import AIConnection, Config
+from fxwright.config import AIConfig, AIConnection, Config
 from fxwright.domain import FatalError
 
 Secret = Callable[[str], str | None]
@@ -77,6 +77,16 @@ class Keys:
 
 def health_of(config: Config) -> Health:
     return Health(config.data_dir / "ai-health.json")
+
+
+def preferring(config: Config, id: str) -> Config:
+    """The same settings with one connection first. The others stay behind it as a reserve."""
+    ways = config.ai.connections
+    if id not in [one.id for one in ways]:
+        return config
+    first = [one.model_copy(update={"light": False}) for one in ways if one.id == id]
+    ordered = [*first, *(one for one in ways if one.id != id)]
+    return config.model_copy(update={"ai": AIConfig(connections=ordered)})
 
 
 def route(config: Config, secret: Secret, task: Task, timeout: float = 180) -> Router:

@@ -25,6 +25,8 @@ TOPICS = {
     "performance": "What do these results really show, and is the number of trades enough to tell?",
     "strategies": "Which strategies earned trust and which did not, and what follows from that?",
     "decision": "Why did the bot decide this way, in words a beginner understands?",
+    "agents": "Which faults keep coming back in the decisions of these agents, and which change to "
+    "their instructions, sources or models would be worth a try? Few trades prove nothing.",
     "trade": "What went well or badly in this trade, judged by the plan and not by the result?",
     "position": "How does this open position stand, and what would prove the idea wrong?",
     "market": "What kind of market is this right now, and does it suit this account?",

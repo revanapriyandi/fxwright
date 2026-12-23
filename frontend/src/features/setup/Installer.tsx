@@ -8,6 +8,7 @@ import { Note } from '@/components/Note';
 import { Button } from '@/components/ui/button';
 import { t } from '@/lib/i18n';
 
+import { keep, recall } from './kept';
 import { STEPS } from './steps';
 import { TopBar } from './TopBar';
 import type { Setup } from './types';
@@ -34,11 +35,17 @@ function useStepFocus(index: number) {
 
 /** Moving between the steps, and what stands in the way. */
 function useSteps(setup: Setup) {
-  const [index, setIndex] = useState(0);
+  const [index, setIndex] = useState(() => {
+    // Back to where the owner left, but not past a step that no longer holds.
+    const last = setup.settings.configured ? 0 : (recall()?.index ?? 0);
+    const open = STEPS.findIndex(({ problem }) => Boolean(problem?.(setup)));
+    return Math.min(last, open < 0 ? STEPS.length - 1 : open);
+  });
   const [complaint, setComplaint] = useState<string | null>(null);
   const go = (to: number): void => {
     setComplaint(null);
     setIndex(to);
+    if (!setup.settings.configured) keep({ index: to });
   };
   const submit = (event: FormEvent): void => {
     event.preventDefault();

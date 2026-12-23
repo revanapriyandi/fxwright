@@ -34,7 +34,7 @@ from fxwright.domain import (
 )
 
 _FOK, _IOC = 1, 2  # SYMBOL_FILLING_MODE bits
-_BALANCE_DEAL = 2  # DEAL_TYPE_BALANCE
+_FLOW_DEALS = {2, 3, 4, 5, 6}  # DEAL_TYPE_BALANCE, CREDIT, CHARGE, CORRECTION, BONUS
 _EXIT_ENTRIES = {1, 2, 3}  # DEAL_ENTRY_OUT, INOUT, OUT_BY
 
 
@@ -221,6 +221,9 @@ class MT5Broker:
         request = self.deal(position.symbol, -position.side, position.volume, tick)
         return self.submit(request | {"position": position.ticket, "comment": position.tag})
 
+    def protect(self, position: Position, stop: float) -> SendResult:
+        return self.desk().modify(position.ticket, stop, position.tp)
+
     def deal(self, symbol: str, side: int, volume: float, tick: Tick) -> dict[str, Any]:
         mt5, modes = self._mt5, self._symbol(symbol).filling_mode
         filling = (
@@ -283,7 +286,7 @@ class MT5Broker:
         return None
 
     def cash_flows(self, since: float) -> dict[int, float]:
-        return {d.ticket: d.profit for d in self.deals(since) if d.type == _BALANCE_DEAL}
+        return {d.ticket: d.profit for d in self.deals(since) if d.type in _FLOW_DEALS}
 
 
 @register_broker("mt5")

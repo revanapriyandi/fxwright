@@ -1,5 +1,5 @@
 import { Dumbbell, LoaderCircle, MonitorCog, Search, Wallet } from 'lucide-react';
-import type { ReactElement } from 'react';
+import { type ReactElement, useState } from 'react';
 
 import { useTerminals } from '@/api/queries';
 import type { Terminal, Terminals as Offer } from '@/api/types';
@@ -8,8 +8,10 @@ import { PRACTICE_BALANCE } from '@/components/forms/fields/broker';
 import { adopt } from '@/components/install/values';
 import { Loading } from '@/components/Loading';
 import { AccountTrouble } from '@/components/mt5/AccountPlan';
+import { RemoteScreen } from '@/components/mt5/RemoteScreen';
 import { useProbe } from '@/components/mt5/useProbe';
 import { Note } from '@/components/Note';
+import { Button } from '@/components/ui/button';
 import { t } from '@/lib/i18n';
 
 import { Block } from '../Block';
@@ -37,7 +39,9 @@ function useTerminal({ settings, draft, setProbe }: Setup, connector: boolean) {
   return { ...probe, connect };
 }
 
-const describe = ({ server, login }: Terminal): string =>
+type Login = Pick<Terminal, 'server' | 'login'>;
+
+const describe = ({ server, login }: Login): string =>
   server ? `${server}${login ? `, ${login}` : ''}` : t('No account used yet');
 
 const Searching = (): ReactElement => (
@@ -54,21 +58,32 @@ function Terminals({ setup, offer }: { setup: Setup; offer: Offer }): ReactEleme
   const { draft, practice, probe } = setup;
   const { connect, isPending, stage, error } = useTerminal(setup, offer.connector);
   const chosen = practice ? null : draft.get('broker.terminal_path');
+  const [asked, setAsked] = useState<Terminal | null>(null);
   return (
     <>
+      <RemoteScreen
+        isOpen={asked !== null}
+        onClose={() => setAsked(null)}
+        onDone={() => {
+          if (asked) connect(asked);
+          setAsked(null);
+        }}
+      />
       {offer.terminals.map((one) => {
         const isChosen = one.path === chosen;
         const isBusy = isPending && isChosen;
         const isDone = isChosen && Boolean(probe);
+        // On a server nobody sits in front of the terminal, so its screen comes here.
+        const needsLogin = offer.remote && !one.login && !isDone;
         return (
           <SourceCard
             key={one.path}
             Icon={isBusy ? LoaderCircle : MonitorCog}
             title={one.name}
-            text={describe(one)}
+            text={isDone && probe ? describe(probe) : describe(one)}
             badge={one.running ? t('Open now') : undefined}
-            action={isDone ? t('Read again') : t('Connect')}
-            onPick={() => connect(one)}
+            action={isDone ? t('Read again') : needsLogin ? t('Log in') : t('Connect')}
+            onPick={() => (needsLogin ? setAsked(one) : connect(one))}
             {...{ isChosen, isBusy, isDone }}
           />
         );
@@ -76,6 +91,16 @@ function Terminals({ setup, offer }: { setup: Setup; offer: Offer }): ReactEleme
       <div aria-live="polite" className="grid gap-3 empty:hidden">
         {isPending && <Loading text={stage} />}
         {error && <Note tone="bad">{error.message}</Note>}
+        {offer.remote && offer.terminals.length > 0 && !isPending && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="justify-self-start"
+            onClick={() => setAsked(offer.terminals[0])}
+          >
+            <MonitorCog /> {t('Show the screen of MetaTrader 5')}
+          </Button>
+        )}
         {chosen !== null && probe && (
           <AccountTrouble probe={probe} terminal={offer.terminals[0]} />
         )}
@@ -124,5 +149,12 @@ export function AccountStep({ setup }: { setup: Setup }): ReactElement {
 export function accountProblem({ practice, probe }: Setup): string | null {
   if (practice) return null;
   if (!probe) return t('Connect an account first, or practise with generated prices.');
+  if (!probe.login || !probe.server)
+    return t('Log in to an account in MetaTrader 5 first.');
+  if (!probe.can_trade) {
+    return t(
+      'Press the button Algo Trading at the top of MetaTrader 5, then check again.',
+    );
+  }
   return null;
 }

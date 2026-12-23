@@ -1,0 +1,1 @@
+import{Gi as e,Wi as t,Yi as n,ho as r}from"./index-DygwCOF_.js";var i=e=>t(`article?link=${encodeURIComponent(e)}`),a=e=>r({queryKey:[`article`,e],queryFn:()=>i(e),staleTime:1/0,retry:!1}),o=(t,i)=>r({queryKey:[`summary`,t,n],queryFn:()=>e(`article/summary`,{link:t,language:n}),staleTime:1/0,refetchOnWindowFocus:!1,retry:!1,enabled:i});export{a as n,o as r,i as t};

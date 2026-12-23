@@ -8,7 +8,7 @@ import {
 
 import { setAccountCurrency } from '@/lib/money';
 
-import { get } from './client';
+import { ApiError, get } from './client';
 import type {
   AppState,
   Context,
@@ -25,6 +25,14 @@ import type {
 
 const SECOND = 1000;
 
+/** Until somebody logs in the answer stays the same. Asking again would only empty the field that
+    the password is being typed into, because a question without an answer yet shows as loading. */
+export const isLocked = ({
+  state: { error },
+}: {
+  state: { error: Error | null };
+}): boolean => error instanceof ApiError && error.status === 401;
+
 export const useAppState = (): UseQueryResult<AppState> =>
   useQuery({
     queryKey: ['state'],
@@ -33,10 +41,13 @@ export const useAppState = (): UseQueryResult<AppState> =>
       setAccountCurrency(state.status?.beat.currency ?? '');
       return state;
     },
-    refetchInterval: ({ state: { data } }) => {
-      const bot = data?.status?.bot;
+    refetchInterval: (query) => {
+      if (isLocked(query)) return false;
+      const bot = query.state.data?.status?.bot;
       return bot?.starting || bot?.steps ? SECOND : 4 * SECOND;
     },
+    refetchOnWindowFocus: (query) => !isLocked(query),
+    refetchOnReconnect: (query) => !isLocked(query),
   });
 
 export const useSettings = (): UseQueryResult<Settings> =>

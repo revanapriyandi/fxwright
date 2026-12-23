@@ -1,3 +1,4 @@
+import { PackageOpen } from 'lucide-react';
 import type { ReactElement } from 'react';
 
 import { CheckList } from '@/components/CheckList';
@@ -9,6 +10,7 @@ import type { Install } from './useInstall';
 function stepsOf({ done, current, plan }: Install): Step[] {
   return plan.map((text) => ({
     text,
+    Icon: PackageOpen,
     state: done.includes(text) ? 'done' : text === current ? 'doing' : 'waiting',
   }));
 }

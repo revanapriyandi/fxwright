@@ -41,8 +41,6 @@ export const PLAN = {
   'For example: watch EURUSD and gold, read the news, and trade only when chart and news agree. It counts at every decision.':
     'Contoh: pantau EURUSD dan emas, baca berita, dan trading hanya kalau grafik dan berita searah. Ini dipakai di setiap keputusan.',
   'Look in between every': 'Lihat pasar di antaranya tiap',
-  'It always decides at the close of a bar. This adds looks in between, and a price alert wakes it as well. 0 means no extra looks.':
-    'AI selalu memutuskan saat bar ditutup. Ini menambah pengecekan di antaranya, dan alarm harga juga membangunkannya. 0 berarti tanpa pengecekan tambahan.',
   'Longest time for one decision': 'Waktu berpikir paling lama',
   'An answer that takes longer is dropped, and nothing opens on that bar.':
     'Jawaban yang lebih lama diabaikan, dan tidak ada transaksi di bar itu.',
@@ -84,7 +82,6 @@ export const PLAN = {
   'How far may the AI go?': 'Sejauh mana AI boleh bertindak?',
   'Accounts and practice': 'Akun dan latihan',
   'Add another one': 'Tambah satu lagi',
-  'Choose an AI': 'Pilih AI',
 
   'Learn first': 'Belajar dulu',
   'See how it works': 'Lihat cara kerjanya',

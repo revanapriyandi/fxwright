@@ -57,4 +57,14 @@ export const SETUP = {
   'The AI stays safe, but it may not be able to trade until they are solved.':
     'AI tetap aman, tetapi mungkin tidak bisa trading sampai masalahnya selesai.',
   'Start anyway': 'Tetap mulai',
+  'Check everything and start': 'Periksa semuanya, lalu mulai',
+  'Wait for the plan, or make one with fixed rules.':
+    'Tunggu rencananya selesai, atau buat dengan aturan tetap.',
+  'Log in to an account in MetaTrader 5 first.':
+    'Masuk dulu ke sebuah akun di MetaTrader 5.',
+  'Trying the account, the AI and the markets': 'Mencoba akun, AI, dan pasarnya',
+  '{n} problems to solve before it can start':
+    '{n} masalah harus diselesaikan sebelum bisa mulai',
+  'Everything works. Checked at {time}.': 'Semuanya berfungsi. Diperiksa pukul {time}.',
+  'News and events': 'Berita dan jadwal',
 };

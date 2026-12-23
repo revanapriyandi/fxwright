@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import sys
 import threading
 import time
 import urllib.error
@@ -17,6 +18,7 @@ import pytest
 from pydantic import BaseModel
 
 from fxwright import ai
+from fxwright import claude as claude_access
 from fxwright.ai import (
     Keys,
     Problem,
@@ -31,6 +33,7 @@ from fxwright.ai import (
 from fxwright.ai.access import Catalog, _describe
 from fxwright.ai.claude_model import ClaudeModel
 from fxwright.ai.codex_model import CodexModel
+from fxwright.ai.elsewhere import NO_BROWSER, Elsewhere
 from fxwright.ai.open_model import OpenModel
 from fxwright.ai.router import Candidate, Health, Router
 from fxwright.config import AIConfig, AIConnection, Config
@@ -194,6 +197,84 @@ def test_codex_only_reads_and_answers(monkeypatch: pytest.MonkeyPatch, tmp_path:
     assert fail(b"You have hit your usage limit.").kind == "limit"
     assert fail(b"401 Unauthorized").kind == "access"
     assert fail(b"strange").kind == "down"
+
+
+def test_a_server_signs_in_with_a_code(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    said = """
+    1. Open this link in your browser
+       \x1b[94mhttps://auth.openai.com/codex/device\x1b[0m
+    2. Enter this one-time code \x1b[90m(expires in 15 minutes)\x1b[0m
+       \x1b[94mAB12-CD345\x1b[0m
+    """
+    script = tmp_path / "fake.py"
+    script.write_text(
+        "import os, pathlib, sys\n"
+        f"print({said!r})\n"
+        "assert sys.argv[1:] == ['login', '--device-auth']\n"
+        "pathlib.Path(os.environ['CODEX_HOME'], 'auth.json').write_text('{}')\n"
+    )
+    real = codex_model.subprocess.Popen
+    monkeypatch.setattr(codex_model, "program", lambda: "codex")
+    monkeypatch.setattr(
+        codex_model.subprocess,
+        "Popen",
+        lambda command, **options: real([sys.executable, str(script), *command[1:]], **options),
+    )
+    monkeypatch.setenv(NO_BROWSER, "1")
+    elsewhere = Elsewhere(tmp_path)
+    codex_model.sign_in(tmp_path, elsewhere)
+    url = "https://auth.openai.com/codex/device"
+    assert elsewhere.note() == {"url": url, "code": "AB12-CD345", "wants_code": False}
+
+
+def test_claude_on_a_server_takes_the_code_of_its_page(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    script = tmp_path / "fake.py"
+    script.write_text(
+        "import os, pathlib, sys\n"
+        "assert '--no-browser' in sys.argv\n"
+        "print('Visit:', flush=True); print('  https://platform.claude.com/x', flush=True)\n"
+        "assert sys.stdin.readline().strip() == 'the-code'\n"
+        "folder = pathlib.Path(os.environ['ANTHROPIC_CONFIG_DIR'], 'credentials')\n"
+        "folder.mkdir(); (folder / 'default.json').write_text('{}')\n"
+    )
+    real = claude_access.subprocess.Popen
+    monkeypatch.setattr(claude_access, "_find", lambda tools: Path("ant"))
+    monkeypatch.setattr(
+        claude_access.subprocess,
+        "Popen",
+        lambda command, **options: real([sys.executable, str(script), *command[1:]], **options),
+    )
+    monkeypatch.setenv(NO_BROWSER, "1")
+    monkeypatch.setenv("ANTHROPIC_CONFIG_DIR", str(tmp_path))
+
+    class Owner(Elsewhere):
+        def show(self, url: str, code: str = "", wants_code: bool = False) -> None:
+            super().show(url, code, wants_code)
+            assert (url, wants_code) == ("https://platform.claude.com/x", True)
+            self.answer({"code": "the-code"})
+
+    claude_access.sign_in(tmp_path, Owner(tmp_path))
+
+
+def test_openrouter_returns_to_the_interface(tmp_path: Path) -> None:
+    class Owner(Elsewhere):
+        def show(self, url: str, code: str = "", wants_code: bool = False) -> None:
+            query = parse_qs(urlsplit(url).query)
+            assert query["callback_url"] == ["http://localhost:8790/signed-in"]
+            self.answer({"code": "c", "state": given or query["state"][0]})
+
+    given = ""
+    key = openrouter.sign_in_elsewhere(
+        "http://localhost:8790", Owner(tmp_path), lambda *_: {"key": "k"}
+    )
+    assert key == "k"
+    given = "somebody else"
+    with pytest.raises(FatalError):
+        openrouter.sign_in_elsewhere(
+            "http://localhost:8790", Owner(tmp_path), lambda *_: {"key": "k"}
+        )
 
 
 # --- several connections ---

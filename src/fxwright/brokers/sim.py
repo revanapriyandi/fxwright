@@ -158,6 +158,10 @@ class SimBroker:
         self._finish(current, price)
         return SendResult(SendStatus.FILLED, position.ticket, price)
 
+    def protect(self, position: Position, stop: float) -> SendResult:
+        self._open[position.ticket] = replace(self._open[position.ticket], sl=stop)
+        return SendResult(SendStatus.FILLED, position.ticket)
+
     def closed_trade(self, ticket: int) -> ClosedTrade | None:
         return self._closed.get(ticket)
 

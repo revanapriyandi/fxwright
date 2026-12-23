@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -18,11 +19,14 @@ from typing import Any, TypeVar
 
 from pydantic import BaseModel, ValidationError
 
+from fxwright.ai.elsewhere import Elsewhere, is_needed
 from fxwright.ai.model import Call, Problem, Results, Said, Turn, User
 from fxwright.domain import FatalError
 
 T = TypeVar("T", bound=BaseModel)
 _SIGN_IN = 300.0
+_ANSI = re.compile(r"\x1b\[[0-9;]*m")
+_CODE = re.compile(r"[A-Z0-9]{4}-[A-Z0-9]{4,6}")
 _OFF = ("shell_tool", "apps", "plugins", "memories", "shell_snapshot", "skill_search", "sleep_tool")
 _TOOL_RULE = """You are one step of a loop. The program that reads your answer runs the tools \
 listed under `tools` for you; they all work, although you cannot call them yourself. To use some, \
@@ -67,13 +71,19 @@ def is_signed_in(home: Path | None = None) -> bool:
     return program() is not None and (_home(home) / "auth.json").exists()
 
 
-def sign_in(home: Path | None) -> None:
-    """Codex opens the browser itself, and keeps the sign-in in the folder of this account."""
+def sign_in(home: Path | None, elsewhere: Elsewhere) -> None:
+    """Codex opens the browser itself, and keeps the sign-in in the folder of this account.
+
+    On a server there is no browser, so the owner enters a code on another device.
+    """
     found = program()
     if found is None:
         raise FatalError("Install Codex and sign in to it first.")
     if home:
         home.mkdir(parents=True, exist_ok=True)
+    if is_needed():
+        _sign_in_elsewhere(found, home, elsewhere)
+        return
     try:
         done = subprocess.run(  # noqa: S603 - fixed arguments
             [found, "login"], capture_output=True, env=_clean_env(home), timeout=_SIGN_IN
@@ -84,18 +94,52 @@ def sign_in(home: Path | None) -> None:
         raise FatalError("The sign-in was not completed.")
 
 
+def _sign_in_elsewhere(found: str, home: Path | None, elsewhere: Elsewhere) -> None:
+    process = subprocess.Popen(  # noqa: S603 - fixed arguments
+        [found, "login", "--device-auth"],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        env=_clean_env(home),
+    )
+    elsewhere.end(process)
+    url = ""
+    assert process.stdout is not None  # noqa: S101 - asked for above
+    for raw in process.stdout:
+        line = _ANSI.sub("", raw.decode("utf-8", "replace")).strip()
+        if line.startswith("https://"):
+            url = line
+        elif url and _CODE.fullmatch(line):
+            elsewhere.show(url, line)
+    process.wait()
+    if process.returncode or not is_signed_in(home):
+        raise FatalError("The sign-in was not completed.")
+
+
+def _catalog(home: Path | None) -> Any:
+    """What Codex remembers, or before its first use what it knows by itself."""
+    kept = _home(home) / "models_cache.json"
+    if kept.exists():
+        return json.loads(kept.read_text(encoding="utf-8"))["models"]
+    found = program()
+    if found is None:
+        return []
+    done = subprocess.run(  # noqa: S603 - fixed arguments
+        [found, "debug", "models"], capture_output=True, env=_clean_env(home), timeout=30
+    )
+    return json.loads(done.stdout)["models"]
+
+
 def models(home: Path | None = None) -> list[dict[str, Any]]:
-    """The list Codex keeps of what the account may use."""
+    """The models the account may use."""
     try:
-        found = json.loads((_home(home) / "models_cache.json").read_text(encoding="utf-8"))[
-            "models"
-        ]
+        found = _catalog(home)
         return [
             {"id": one["slug"], "name": one.get("display_name") or one["slug"]}
             for one in found
             if one.get("visibility") == "list"
         ]
-    except (OSError, ValueError, KeyError, TypeError):
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
         return []
 
 

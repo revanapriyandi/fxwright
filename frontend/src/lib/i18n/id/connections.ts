@@ -1,13 +1,8 @@
 /** Several AIs side by side, and what the bot learned. */
 export const CONNECTIONS = {
-  'Add an AI': 'Tambah AI',
-  'Choose the same one again for a second account or another model.':
-    'Pilih yang sama lagi untuk akun kedua atau model lain.',
   'account {n}': 'akun {n}',
-  'For light work': 'Untuk tugas ringan',
   'Move {name} up': 'Naikkan {name}',
   'Move {name} down': 'Turunkan {name}',
-  'Set up {name}': 'Atur {name}',
   Test: 'Uji',
   'Account {n}': 'Akun {n}',
   'Account {n}, new': 'Akun {n}, baru',
@@ -53,9 +48,6 @@ export const CONNECTIONS = {
   'Connected AIs': 'AI yang tersambung',
   'Used from the top. When one runs into its limit or does not answer, the next one takes over by itself, even in the middle of a conversation, and the first returns when its limit is over.':
     'Dipakai dari atas. Saat satu AI kehabisan limit atau tidak menjawab, yang berikutnya otomatis mengambil alih, bahkan di tengah percakapan. Yang pertama kembali dipakai begitu limitnya pulih.',
-  'No AI yet': 'Belum ada AI',
-  'Add the first one. Two or more keep everything running when a limit is reached.':
-    'Tambahkan yang pertama. Dengan dua atau lebih, semuanya tetap berjalan saat satu limit habis.',
 
   'Your plan': 'Rencana Anda',
   'Practice money': 'Uang latihan',

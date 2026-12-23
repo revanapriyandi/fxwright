@@ -13,10 +13,10 @@ from typing import TYPE_CHECKING, Any
 from fxwright.brain.picture import describe
 from fxwright.brokers.base import Broker
 from fxwright.domain import FatalError, Signal, SymbolSpec, Tick
-from fxwright.execution import Executor, blocks
+from fxwright.execution import Executor, blocks, size_for
 from fxwright.intent import LEAST_SHARE, STRATEGY, Intent, to_signal
 from fxwright.jev import connect
-from fxwright.risk import RiskGuard, Size, size_position
+from fxwright.risk import RiskGuard, Size
 from fxwright.store import Store
 from fxwright.web.inputs import number, problem
 
@@ -49,9 +49,9 @@ def _plan(config: Config, broker: Broker, store: Store, given: dict[str, Any]) -
     signal = to_signal(want, tick, spec, config.brain.max_spread_to_stop)
     if isinstance(signal, str):
         raise FatalError(signal)
-    commission = config.costs.commission_per_lot
-    size = size_position(spec, account.equity, signal.stop_distance, share, config.risk, commission)
-    against = blocks(RiskGuard(config.risk, store), broker, store, symbol)
+    guard = RiskGuard(config.risk, store)
+    size = size_for(config, broker, guard, signal, share, tick.ask)
+    against = blocks(guard, broker, store, symbol)
     if not size.volume:
         against.append(size.reason)
     return _Plan(signal, size, tick, spec, against)

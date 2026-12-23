@@ -5,9 +5,25 @@ import type { Field } from '../types';
 export const NEWS: Field[] = [
   {
     path: 'brain.news.enabled',
-    label: t('Stay out around major news'),
+    label: t('Take the news into account'),
     kind: 'switch',
   },
+  {
+    path: 'brain.news.style',
+    label: t('Around an important event'),
+    help: t(
+      'With a plan, an event changes when to enter, where the stop goes and how much is at risk. A release alone never opens a trade.',
+    ),
+    kind: 'select',
+    options: [
+      ['plan', t('Trade with a plan')],
+      ['avoid', t('Stay out')],
+    ],
+  },
+];
+
+/** Only needed for staying out. */
+export const NEWS_PAUSE: Field[] = [
   {
     path: 'brain.news.minutes_before',
     label: t('Before the event'),

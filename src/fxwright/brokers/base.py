@@ -77,12 +77,15 @@ class Broker(Protocol):
         """Only positions opened by this bot."""
 
     def foreign(self) -> list[Position]:
-        """Positions of the same account that somebody else opened. Never touched, only known."""
+        """Positions of the same account that somebody else opened."""
 
     def send(self, order: Order) -> SendResult:
         """Open a market position whose SL/TP live on the broker's server."""
 
     def close_position(self, position: Position) -> SendResult: ...
+
+    def protect(self, position: Position, stop: float) -> SendResult:
+        """Give a position a stop loss, and keep its target."""
 
     def closed_trade(self, ticket: int) -> ClosedTrade | None:
         """Result of a fully closed position, or None when not recorded yet."""

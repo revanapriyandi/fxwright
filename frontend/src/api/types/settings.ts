@@ -54,6 +54,8 @@ export interface Terminals {
   supported: boolean;
   /** Whether the package that talks to MetaTrader 5 is installed. */
   connector: boolean;
+  /** FXWright runs on a server, and its screen can be shown here. */
+  remote?: boolean;
   terminals: Terminal[];
 }
 

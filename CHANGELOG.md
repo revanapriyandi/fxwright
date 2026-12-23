@@ -18,4 +18,14 @@ forecaster, the evidence gate, global context, charts and unattended operation.
 - The start shows its steps, work in the background has a sign in the corner, and panels load one by
   one. The figures of the account open to show where the money came from.
 - The AI knows the positions you open by hand and counts them as risk.
+- A team of agents: a researcher, one decision maker, second opinions you can create yourself, and a risk
+  guard and an executor made of code. It works around the clock and is called at once by a named price,
+  a jump, news that matters or a trade by hand.
+- A 3D meeting room shows the team at work with faces and gestures. You can sit down and take part.
+- A decision map with measured influence and replays, a fair comparison of agents, and a list of
+  everything unexpected with what was done about it.
+- News becomes a plan instead of a blackout. Positions by hand use up the limits. The size shrinks after
+  losses, a losing AI benches itself, and a retrained model has to beat the old one.
+- A Docker image for Linux servers, with sign-in and MetaTrader 5 on screen from your own computer.
+- Fixed: money taken out during a loss could halt the bot without a reason.
 - A setup led by the AI, a playbook of Markdown rules, and deleting stored data part by part.

@@ -1,5 +1,6 @@
 // Messages the Python side writes. They contain numbers, so they are matched by pattern.
 import { FIXED, SUBJECTS } from './id/server';
+import { TEAM_FIXED, TEAM_RULES } from './id/teamRules';
 
 type Rule = [pattern: RegExp, text: string];
 
@@ -51,6 +52,12 @@ const RULES: Rule[] = [
     'harga terakhir berselisih $1 jam dari jam komputer; ubah Tambahan jam di pengaturan Lanjutan',
   ],
   [/^typical trade impossible, (.+)$/, 'transaksi biasa tidak mungkin, $1'],
+  [/^answered in (\d+) s$/, 'menjawab dalam $1 detik'],
+  [/^(\d+) headlines from the last 24 hours$/, '$1 berita dari 24 jam terakhir'],
+  [
+    /^(\d+) opened by hand, counted as (.+) risk of at most (.+)$/,
+    '$1 posisi dibuka manual, dihitung sebagai risiko $2 dari batas $3',
+  ],
   [/^typical trade (.+) lot, risk (.+)$/, 'transaksi biasa $1 lot, risiko $2'],
   [/^Practice mode has no (.+)$/, 'Mode latihan tidak punya $1'],
   [
@@ -126,12 +133,13 @@ const RULES: Rule[] = [
 ];
 
 // A command of the program prints its error after one of these words.
-const PREFIX = /^(broker error|error|halted|news|turmoil|llm|jev|Jev|Claude): /;
+const PREFIX = /^(broker error|error|halted|news|turmoil|llm|jev|Jev|Claude|shock): /;
 const PREFIXES: Partial<Record<string, string>> = {
   'broker error': 'pialang',
   halted: 'dihentikan',
   news: 'berita',
   turmoil: 'gejolak',
+  shock: 'guncangan',
   llm: 'Claude',
   jev: 'Jev',
   Jev: 'Jev',
@@ -158,9 +166,9 @@ function translatePrefix(text: string): string | null {
 
 /** Indonesian for a server message. Unknown messages stay as they are. */
 export function translateServer(text: string): string {
-  const fixed = FIXED[text];
+  const fixed = FIXED[text] ?? TEAM_FIXED[text];
   if (fixed) return fixed;
-  for (const [pattern, translation] of RULES) {
+  for (const [pattern, translation] of [...TEAM_RULES, ...RULES]) {
     if (pattern.test(text)) return text.replace(pattern, translation);
   }
   return translatePrefix(text) ?? translateSubject(text) ?? text;

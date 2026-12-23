@@ -17,6 +17,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, Literal
 
+from fxwright.ai.elsewhere import SECONDS, Elsewhere, is_needed
 from fxwright.data.web import fetch
 from fxwright.domain import FatalError
 
@@ -55,10 +56,13 @@ def _folder() -> Path:
     return Path.home() / ".config" / "anthropic"
 
 
-def sign_in(tools: Path) -> None:
+def sign_in(tools: Path, elsewhere: Elsewhere) -> None:
     """Open the sign-in page of the Claude Console and wait until it is done."""
     program = _find(tools) or _download(tools)
     env = {k: v for k, v in os.environ.items() if k != KEY}
+    if is_needed():
+        _sign_in_elsewhere(program, env, elsewhere)
+        return
     try:
         done = subprocess.run(  # noqa: S603 - our own pinned program, fixed arguments
             [str(program), "auth", "login"],
@@ -71,6 +75,34 @@ def sign_in(tools: Path) -> None:
     except subprocess.TimeoutExpired:
         raise FatalError("Nobody signed in within five minutes.") from None
     if done.returncode or access({}) is None:
+        raise FatalError("The sign-in was not completed.")
+
+
+def _sign_in_elsewhere(program: Path, env: dict[str, str], elsewhere: Elsewhere) -> None:
+    """`ant` prints an address. The page behind it ends with a code, which `ant` reads from us."""
+    process = subprocess.Popen(  # noqa: S603 - our own pinned program, fixed arguments
+        [str(program), "auth", "login", "--no-browser", "--timeout", f"{SECONDS:.0f}s"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        env=env,
+    )
+    elsewhere.end(process)
+    assert process.stdout is not None  # noqa: S101 - asked for above
+    assert process.stdin is not None  # noqa: S101
+    for raw in process.stdout:
+        line = raw.decode("utf-8", "replace").strip()
+        if not line.startswith("https://"):
+            continue
+        elsewhere.show(line, wants_code=True)
+        answer = elsewhere.wait()
+        if answer is None:
+            process.kill()
+            break
+        process.stdin.write(answer.get("code", "").strip().encode() + b"\n")
+        process.stdin.flush()
+    process.wait()
+    if process.returncode or access({}) is None:
         raise FatalError("The sign-in was not completed.")
 
 

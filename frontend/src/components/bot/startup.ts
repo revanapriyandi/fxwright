@@ -1,6 +1,14 @@
 // The way from "start" to the first watchful minute, in words.
 import type { StartStep, Status } from '@/api/types';
 import type { Step } from '@/components/Working';
+import {
+  CandlestickChart,
+  ChartNoAxesCombined,
+  Globe,
+  GraduationCap,
+  type LucideIcon,
+  Plug,
+} from 'lucide-react';
 import { formatNumber } from '@/lib/format';
 import { t, tx } from '@/lib/i18n';
 import { createStore } from '@/lib/store';
@@ -25,6 +33,16 @@ function nameOf(name: string): string {
   };
   return names[name] ?? name;
 }
+
+const ICONS: Record<string, LucideIcon> = {
+  connect: Plug,
+  world: Globe,
+  markets: CandlestickChart,
+  learn: GraduationCap,
+};
+
+const iconOf = (name: string): LucideIcon =>
+  name.startsWith(PRICES) ? ChartNoAxesCombined : ICONS[name];
 
 function resultOf({ facts }: StartStep): string | undefined {
   const { bars, passed, tested, symbols } = facts;
@@ -52,13 +70,18 @@ export function startSteps(status: Status): Step[] {
       const { name, ended, problem } = step;
       return {
         text: nameOf(name),
+        Icon: iconOf(name),
         state: problem ? 'failed' : ended ? 'done' : 'doing',
         note: problem ? tx(problem) : resultOf(step),
       };
     }),
     ...open.map((name, i): Step => {
       const isNext = i === 0 && isBetween;
-      return { text: nameOf(name), state: isNext ? 'doing' : 'waiting' };
+      return {
+        text: nameOf(name),
+        Icon: iconOf(name),
+        state: isNext ? 'doing' : 'waiting',
+      };
     }),
   ];
 }

@@ -86,8 +86,14 @@ class RiskConfig(_Section):
     max_open_positions: int = Field(default=2, ge=1, le=20)
     max_trades_per_day: int = Field(default=6, ge=1, le=100)
     max_losses_per_day: int = Field(default=3, ge=1, le=50)
+    # One market can go wrong while the others are fine: rest after a trade, stop after losses.
+    market_pause_minutes: float = Field(default=60, ge=0, le=1440)
+    max_losses_per_market: int = Field(default=2, ge=1, le=50)
     min_equity: float = Field(default=0.0, ge=0)
     max_margin_use_pct: float = Field(default=30.0, gt=0, le=80)
+    # Worth of everything open, in times the equity. Margin alone does not limit this at brokers
+    # with a high leverage, and a gap jumps over any stop.
+    max_leverage: float = Field(default=10.0, ge=1, le=30)
     close_before_weekend: bool = True
     day_timezone: TimeZone = "UTC"
 
@@ -113,7 +119,8 @@ class LearningConfig(_Section):
     history_years: float = Field(default=5, ge=0.5, le=20)
     # Off, because it did not help on two years of real prices. The agent and Jev always use them.
     use_indicators: bool = False
-    relearn_hours: float = Field(default=24, ge=1, le=1440)
+    # Every run is another chance to pass by luck, and studies found no gain from learning daily.
+    relearn_hours: float = Field(default=168, ge=1, le=1440)
     folds: int = Field(default=6, ge=3, le=20)
     min_trades: int = Field(default=100, ge=30)
     min_confidence: float = Field(default=0.95, ge=0.8, lt=1)  # deflated Sharpe ratio
@@ -123,10 +130,12 @@ class LearningConfig(_Section):
 
 class NewsConfig(_Section):
     enabled: bool = True
+    # plan: news changes size and timing. avoid: no entries within the minutes below.
+    style: Literal["plan", "avoid"] = "plan"
     url: str = "https://nfs.faireconomy.media/ff_calendar_thisweek.json"
     minutes_before: int = Field(default=30, ge=0, le=1440)
     minutes_after: int = Field(default=30, ge=0, le=1440)
-    on_error: Literal["block", "allow"] = "block"
+    on_error: Literal["block", "allow"] = "block"  # without a calendar, only for `avoid`
 
 
 class TurmoilConfig(_Section):
@@ -243,8 +252,61 @@ class AgentConfig(_Section):
         return value
 
 
+Source = Literal["model", "strategies", "chart", "news", "events", "account", "lessons"]
+
+
+class TeamMember(_Section):
+    """One AI agent. Whatever it says, code checks the limits and sends the orders."""
+
+    id: str = Field(pattern=r"^[a-z0-9-]{1,40}$")
+    name: str = Field(min_length=1, max_length=60)
+    # research: reads the news and reports facts. decide: takes the decision, only one can.
+    # second: answers on its own, and can only shrink or cancel what the decider wants.
+    role: Literal["research", "decide", "second"]
+    connection: str = ""  # id of one of `ai.connections`; empty: the usual order
+    instructions: str = Field(default="", max_length=2000)
+    sources: list[Source] = []  # empty: all
+    markets: list[str] = []  # empty: all
+    # Only for `second`. shadow: written down, never counted. earned: counts once its doubts proved
+    # right. now: counts at once.
+    say: Literal["shadow", "earned", "now"] = "earned"
+    enabled: bool = True
+    look: int = Field(default=0, ge=0, le=8)  # of its robot in the meeting room; 0: by itself
+
+
+class TeamConfig(_Section):
+    members: list[TeamMember] = Field(
+        default=[
+            TeamMember(id="researcher", name="Researcher", role="research"),
+            TeamMember(id="decider", name="Decision maker", role="decide"),
+        ],
+        max_length=8,
+    )
+    # Besides every closed bar, the agents look again after so many minutes. 0: only at the bars.
+    look_minutes: int = Field(default=10, ge=0, le=1440)
+    # Positions the owner opens by hand. count: they use up the limits. manage: they also get a
+    # stop when they have none, and are closed together with the others at a loss limit.
+    owner_positions: Literal["count", "manage"] = "count"
+
+    @field_validator("look_minutes")
+    @classmethod
+    def _not_too_often(cls, value: int) -> int:
+        if 0 < value < 5:
+            raise ValueError("use at least 5 minutes, because every look costs money")
+        return value
+
+    @model_validator(mode="after")
+    def _one_decides(self) -> TeamConfig:
+        ids = [one.id for one in self.members]
+        if len(ids) != len(set(ids)):
+            raise ValueError("two agents have the same id")
+        if sum(one.role == "decide" and one.enabled for one in self.members) > 1:
+            raise ValueError("only one agent can take the decisions")
+        return self
+
+
 class ServiceConfig(_Section):
-    poll_seconds: float = Field(default=5, ge=1, le=60)
+    poll_seconds: float = Field(default=2, ge=1, le=60)
     watchdog_seconds: float = Field(default=300, ge=60)
     summary_hour: int = Field(default=6, ge=0, le=23)  # in risk.day_timezone
 
@@ -262,11 +324,14 @@ class Config(_Section):
     brain: BrainConfig = BrainConfig()
     ai: AIConfig = AIConfig()
     agent: AgentConfig = AgentConfig()
+    team: TeamConfig = TeamConfig()
     service: ServiceConfig = ServiceConfig()
 
     @property
     def is_led_by_ai(self) -> bool:
-        return self.brain.leader == "ai" and any(one.enabled for one in self.ai.connections)
+        decides = any(one.role == "decide" and one.enabled for one in self.team.members)
+        has_ai = any(one.enabled for one in self.ai.connections)
+        return self.brain.leader == "ai" and decides and has_ai
 
     @model_validator(mode="after")
     def _check(self) -> Config:

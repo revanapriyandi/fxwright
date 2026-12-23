@@ -1,1 +1,0 @@
-import{Ga as e,Ha as t,Ti as n,hn as r,yi as i}from"./index-BclJrGB6.js";function a(){let a=e();return t({mutationFn:e=>i(`alerts`,e),onSuccess:e=>{a.setQueryData([`alerts`],e),r.success(n(`The alert is set`))},onError:e=>r.error(e.message)}).mutate}export{a as t};

@@ -43,5 +43,7 @@ def _python(module: str, *arguments: str) -> None:
         [sys.executable, "-m", module, *arguments], capture_output=True, text=True
     )
     if done.returncode:
-        reason = (done.stderr.strip() or "no reason given").splitlines()[-1]
+        lines = done.stderr.strip().splitlines() or ["no reason given"]
+        # pip ends with hints; the reason itself is the line that starts with "error".
+        reason = next((one for one in lines if one.lower().startswith("error")), lines[-1])
         raise FatalError(f"The package could not be installed: {reason}")

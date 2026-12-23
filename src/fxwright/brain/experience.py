@@ -76,6 +76,7 @@ class Record(NamedTuple):
     passed: int
     passed_r: float
     muted: bool
+    earned: bool = False  # enough of its doubts were clearly right
 
 
 def judge(voice: str, results: list[tuple[float, float]]) -> Record:
@@ -83,10 +84,17 @@ def judge(voice: str, results: list[tuple[float, float]]) -> Record:
     doubted = np.array([r for multiplier, r in results if multiplier < 1])
     passed = np.array([r for multiplier, r in results if multiplier >= 1])
     mean = float(doubted.mean()) if len(doubted) else 0.0
-    muted = False
+    muted = earned = False
     if len(doubted) >= ENOUGH:
         error = float(doubted.std(ddof=1)) / math.sqrt(len(doubted))
         muted = mean > _SURE * error  # the trades it warned about made money
+        earned = mean < -_SURE * error
     return Record(
-        voice, len(doubted), mean, len(passed), float(passed.mean()) if len(passed) else 0.0, muted
+        voice,
+        len(doubted),
+        mean,
+        len(passed),
+        float(passed.mean()) if len(passed) else 0.0,
+        muted,
+        earned,
     )

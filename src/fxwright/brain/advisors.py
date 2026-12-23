@@ -10,12 +10,15 @@ import time
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any, Literal
+from urllib.parse import urlsplit
 
+import numpy as np
 from pydantic import BaseModel
 
 from fxwright import ai
 from fxwright.ai import Model
 from fxwright.brain.core import Advice, Advisor
+from fxwright.brain.news_plan import RECENT
 from fxwright.brain.picture import describe
 from fxwright.config import Config, JevConfig, NewsConfig, TurmoilConfig
 from fxwright.data.context import ContextTable
@@ -25,11 +28,16 @@ from fxwright.jev import Jev, connect
 from fxwright.playbook import Playbook
 
 log = logging.getLogger(__name__)
+_HEADLINES = 25
 Lessons = Callable[[str, str], list[str]]  # for a symbol and a strategy
 
 
+def _bar_seconds(bars: Bars) -> int:
+    return int(np.median(np.diff(bars.time[-50:]))) if len(bars) > 1 else 3600
+
+
 class NewsAdvisor:
-    """No entries around high-impact news for the currencies involved."""
+    """High-impact news changes the timing and the size. With `avoid` it stops new trades."""
 
     voice, is_ai = "news", False
 
@@ -38,6 +46,8 @@ class NewsAdvisor:
 
     def review(self, signal: Signal, now: float, bars: Bars) -> Advice:
         self._calendar.refresh(now)
+        if self._cfg.style == "plan":
+            return self._plan(signal.symbol, now, bars)
         if not self._calendar.available(now):
             blocked = self._cfg.on_error == "block"
             return Advice(0.0 if blocked else 1.0, "news: calendar unavailable")
@@ -46,6 +56,42 @@ class NewsAdvisor:
         if near:
             return Advice(0.0, f"news: {near[0].currency} {near[0].title}")
         return Advice(1.0, "news: clear")
+
+    def _plan(self, symbol: str, now: float, bars: Bars) -> Advice:
+        """The price settles within about an hour, and the spread doubles for a moment."""
+        if not self._calendar.available(now):
+            return Advice(0.5, "news: calendar unavailable, half size")
+        seconds = _bar_seconds(bars)
+        closed = float(bars.time[-1]) + seconds
+        for event in self._calendar.between(symbol, closed - seconds, now + seconds):
+            name = f"{event.currency} {event.title}"
+            if closed < event.time <= now:
+                return Advice(0.0, f"news: {name} is just out, waits for the first full bar")
+            when = "in the last bar" if event.time <= closed else "within one bar"
+            return Advice(0.5, f"news: {name} {when}, half size")
+        return Advice(1.0, "news: nothing within one bar")
+
+
+class ShockAdvisor:
+    """After a jump the stop and the price of the plan no longer fit: smaller, then one bar later.
+
+    Most jumps have no release behind them, so this looks at the price alone.
+    """
+
+    voice, is_ai = "shock", False
+    _LARGE, _TOO_LARGE = 2.5, 5.0  # in usual bar ranges
+
+    def review(self, signal: Signal, now: float, bars: Bars) -> Advice:
+        ranges = bars.high[-100:] - bars.low[-100:]
+        usual = float(np.median(ranges)) if len(ranges) > 20 else 0.0
+        if usual <= 0:
+            return Advice(1.0, "shock: too few bars to tell")
+        size = float(ranges[-1]) / usual
+        if size >= self._TOO_LARGE:
+            return Advice(0.0, f"shock: the last bar was {size:.1f} times as large as usual")
+        if size >= self._LARGE:
+            return Advice(0.5, f"shock: the last bar was {size:.1f} times as large, half size")
+        return Advice(1.0, "shock: the last bar was of normal size")
 
 
 class TurmoilAdvisor:
@@ -88,11 +134,27 @@ class World:
             return {
                 "now_utc": _iso(now),
                 "vix": self.vix(now),
-                "high_impact_events_next_24h": [
-                    {"time_utc": _iso(e.time), "currency": e.currency, "title": e.title[:120]}
-                    for e in self.calendar.between(symbol, now, now + 86_400)
+                "calendar_available": self.calendar.available(now),
+                "high_impact_events": [
+                    {
+                        "time_utc": _iso(e.time),
+                        "currency": e.currency,
+                        "title": e.title[:120],
+                        "forecast": e.forecast,
+                        "previous": e.previous,
+                    }
+                    for e in self.calendar.between(symbol, now - RECENT, now + 86_400)
                 ],
-                "headlines_last_24h": self._headlines.latest(now),
+                "headlines_last_24h": [
+                    {
+                        "n": n,
+                        "time_utc": _iso(h.time),
+                        "title": h.title,
+                        "source": urlsplit(h.source).hostname or "",
+                        "link": h.link,
+                    }
+                    for n, h in enumerate(self._headlines.items(now)[:_HEADLINES], 1)
+                ],
             }
 
     def facts(self, signal: Signal, now: float) -> dict[str, Any]:
@@ -204,7 +266,7 @@ def build_world(
 
 def build_advisors(config: Config, world: World) -> list[Advisor]:
     brain, calendar, vix = config.brain, world.calendar, world.vix
-    advisors: list[Advisor] = []
+    advisors: list[Advisor] = [ShockAdvisor()]
     if brain.turmoil.enabled:
         advisors.append(TurmoilAdvisor(brain.turmoil, vix))
     if brain.news.enabled:

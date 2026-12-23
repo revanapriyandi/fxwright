@@ -5,20 +5,23 @@ from __future__ import annotations
 import logging
 import os
 import threading
+import time
 from dataclasses import asdict
 from typing import Any
 
-from fxwright.ai import route
+from fxwright.ai import Model, Task, preferring, route
 from fxwright.brain.advisors import World, build_advisors, build_world
 from fxwright.brain.core import Brain
 from fxwright.brain.mind import Mind
 from fxwright.brokers.base import Broker
-from fxwright.config import Config
+from fxwright.config import Config, TeamMember
 from fxwright.data.context import GlobalContext
 from fxwright.data.history import History
 from fxwright.domain import Account, BrokerError, FatalError
+from fxwright.duty import NewsWatch
 from fxwright.engine import Engine
 from fxwright.lessons import recall
+from fxwright.live import Live
 from fxwright.memory import Memory
 from fxwright.notify import Notifier
 from fxwright.playbook import Playbook
@@ -34,6 +37,8 @@ log = logging.getLogger(__name__)
 
 DAY = 86_400
 _EQUITY_EVERY = 300
+_SOON = 0.5  # seconds, while the agents think
+_TASK: dict[str, Task] = {"research": "light", "decide": "trade", "second": "trade"}
 
 
 def _mind(config: Config, broker: Broker, world: World) -> Mind:
@@ -47,11 +52,21 @@ def _mind(config: Config, broker: Broker, world: World) -> Mind:
             "your_notes": memory.get("notes"),
         }
 
+    wait = config.brain.llm.timeout_seconds
+
+    def connect(member: TeamMember) -> Model:
+        return route(
+            preferring(config, member.connection), os.environ.get, _TASK[member.role], wait
+        )
+
     return Mind(
-        lambda: route(config, os.environ.get, "trade", config.brain.llm.timeout_seconds),
+        lambda: route(config, os.environ.get, "trade", wait),
         about,
         Playbook(config.playbook_dir).told,
         memory.language,
+        config.team.members,
+        connect,
+        Live(config.data_dir),
     )
 
 
@@ -79,6 +94,8 @@ class Service:
         self.artist = Artist(config, broker, store, self.brain, notify)
         mind = _mind(config, broker, world) if config.is_led_by_ai else None
         self.engine = Engine(config, broker, store, self.brain, notify, self.artist.outlook, mind)
+        symbols = [m.symbol for m in config.markets]
+        self.news = NewsWatch(mind, symbols, self.engine.news_for) if mind else None
         self.progress = Progress(store)
         self.learner = Learner(config, store, history, notify)
         self.watchdog = Watchdog(config.service.watchdog_seconds)
@@ -98,11 +115,15 @@ class Service:
         if self.context:
             self.brain.context = self.context.table  # cached copy until the first refresh
         self.watchdog.start()
+        if self.news:
+            self.news.start()
         self.notify(f"FXWright started in {self.config.mode} mode")
         try:
             while not self.stop.is_set():
                 self.stop.wait(self.tick())
         finally:
+            if self.news:
+                self.news.stop.set()
             self.broker.close()
             self.notify("FXWright stopped; open positions keep their SL/TP at the broker")
 
@@ -134,6 +155,8 @@ class Service:
             self.progress.trouble(str(exc))
             if self._failures == 3:
                 self.notify(f"Trouble, reconnecting automatically: {exc}")
+                did = "Tries again by itself. Stops and targets are stored at the broker."
+                self.store.log_incident(time.time(), "connection", "", str(exc)[:300], did)
             self._connected = False
             try:
                 self.broker.close()
@@ -143,8 +166,10 @@ class Service:
             return min(5 * 2 ** min(self._failures, 6), self.config.service.watchdog_seconds / 2)
         if self._failures >= 3:
             self.notify("Connection recovered")
+            did = "Compared the journal with the account before anything new opened."
+            self.store.log_incident(time.time(), "connection", "", "the connection is back", did)
         self._failures = 0
-        return self.config.service.poll_seconds
+        return _SOON if self.engine.is_waiting else self.config.service.poll_seconds
 
     def _refresh_context(self) -> None:
         if self.context:

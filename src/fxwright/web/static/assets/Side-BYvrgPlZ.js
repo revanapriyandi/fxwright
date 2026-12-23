@@ -1,0 +1,1 @@
+import{V as e,vo as t}from"./index-DygwCOF_.js";var n=t(),r=({side:t})=>n.jsx(`span`,{className:t>0?`text-up`:`text-down`,children:e(t)});export{r as t};

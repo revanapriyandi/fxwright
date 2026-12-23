@@ -167,16 +167,16 @@ def test_limits_hold_for_the_ai_as_well(make_config: Callable[..., Config]) -> N
 
 def test_real_money_takes_a_yes_of_its_own(make_config: Callable[..., Config]) -> None:
     store, live = Store(":memory:"), {"mode": "live", "accept_live_risk": True}
-    assert mandate(make_config(), store).may == "act"
-    assert mandate(make_config(**live), store).may == "ask"
+    assert mandate(make_config()).may == "act"
+    assert mandate(make_config(**live)).may == "ask"
     yes = make_config(**live, agent={"accept_live_risk": True})
-    assert mandate(yes, store) == ("act", "")
+    assert mandate(yes) == ("act", "")
+    assert not record(store)["failing"]
 
     class Poor(Store):
         def recent_r(self, *args: Any) -> list[float]:
             return [-1.0, -0.5] * 15
 
-    assert mandate(yes, Poor(":memory:")).may == "ask"
     assert record(Poor(":memory:"))["failing"]
 
 

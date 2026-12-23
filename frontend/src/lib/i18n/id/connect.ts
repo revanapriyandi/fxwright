@@ -47,4 +47,33 @@ export const CONNECT = {
   'Own AI model': 'Model AI sendiri',
   'Trained on this computer, with the prices of your broker, again and again.':
     'Dilatih di komputer ini, dengan harga pialang Anda, berulang kali.',
+  'Open the sign-in page': 'Buka halaman masuk',
+  'With my account': 'Dengan akun saya',
+  'With an API key': 'Dengan kunci API',
+  'How to connect': 'Cara menyambungkan',
+  'Sign in with {name}': 'Masuk dengan {name}',
+  'Sign in with an account you have': 'Masuk dengan akun yang sudah Anda punya',
+  'On your own computer': 'Di komputer Anda sendiri',
+  'Waiting for you to sign in': 'Menunggu Anda masuk',
+  'Enter this code there. It is valid for 15 minutes.':
+    'Masukkan kode ini di sana. Berlaku 15 menit.',
+  'Copy the code {code}': 'Salin kode {code}',
+  'Copy the code from the end of that page, and paste it here.':
+    'Salin kode di akhir halaman itu, lalu tempel di sini.',
+  'Code from the page': 'Kode dari halaman itu',
+  'Allow FXWright there. This page then goes on by itself.':
+    'Izinkan FXWright di sana. Halaman ini lalu lanjut sendiri.',
+  'It stays with FXWright, in the file .env.': 'Disimpan di FXWright, di berkas .env.',
+  'More settings': 'Pengaturan lain',
+  'MetaTrader 5 on the server': 'MetaTrader 5 di server',
+  'Press and type here as in the program itself. Choose your broker, then "Connect with an existing trade account".':
+    'Klik dan ketik di sini seperti di programnya. Pilih broker Anda, lalu "Connect with an existing trade account".',
+  'The screen of MetaTrader 5': 'Layar MetaTrader 5',
+  'Type into MetaTrader 5': 'Ketik ke MetaTrader 5',
+  Keyboard: 'Keyboard',
+  'What you type goes straight to the terminal and is kept nowhere.':
+    'Yang Anda ketik langsung masuk ke terminal dan tidak disimpan.',
+  'I am logged in, continue': 'Saya sudah masuk, lanjutkan',
+  'Show the screen of MetaTrader 5': 'Tampilkan layar MetaTrader 5',
+  'Log in': 'Masuk',
 };

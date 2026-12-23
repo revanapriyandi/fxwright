@@ -1,7 +1,8 @@
 # The AI in FXWright
 
-FXWright has one mind. A language model takes every decision, and everything else in the program is
-its evidence, its hands or its brakes.
+One language model takes every decision, and everything else in the program is its evidence, its hands
+or its brakes. Around it works a [team of agents](agents.md): a researcher, second opinions of your
+own, and two members made of code.
 
 | Part | What it is | Its job |
 |---|---|---|
@@ -15,18 +16,20 @@ its evidence, its hands or its brakes.
 
 ## One decision
 
-1. A bar closes. If a limit is reached, nothing happens.
+1. A bar closes, or something else calls the team ([when](agents.md#it-works-all-the-time)). If a
+   limit is reached, nothing happens.
 2. The program gathers the evidence and asks the mind. Trading continues meanwhile.
 3. The mind names a direction, a stop, a target and how much of the usual risk to use, with its
-   reason. A later answer than half a bar is dropped.
-4. Code checks it: stop on the right side, spread below 15% of the stop, news and VIX filters, Jev.
+   reason, and prices at which it wants to be asked again. A later answer than half a bar is dropped.
+4. Second opinions and code check it: stop on the right side, spread below 15% of the stop and at most
+   1.5 times the usual one, news plan, jumps, VIX, Jev.
 5. The risk rules set the size, and ask every limit again in the same moment as the order is sent.
-6. The result comes back as a lesson.
+6. The prices that follow judge every agent, also when nothing was traded.
 
 The same AI talks with you beside every page, works on its *mission*, and can use the whole
-interface: prices, 39 indicators, news and articles, tests, alerts and the chart on your screen. Its
-trades from a conversation take the same path as the ones at a bar, so nothing can add up to more
-than your settings allow. While the program is switched off, it does not trade or wake up.
+interface: prices, 39 indicators, news and articles, tests, alerts and the chart on your screen. It
+places a trade only when you tell it to, on the same path and within the same limits; working by
+itself it calls the team instead. While the program is switched off, it does not trade or wake up.
 
 Without an AI, or when you choose *Fixed rules decide*, the strategies trade by themselves as
 described in [brain.md](brain.md). No answer means no new trade; open positions keep their stop loss.
@@ -81,9 +84,10 @@ sees our keys.
 
 ## Does it learn?
 
-- The **own model** is trained again every 24 hours. *Experience* shows its result on unseen prices
+- The **own model** is trained again every week, and has to beat the one before. *Experience* shows its result on unseen prices
   after every round, so you can see whether more data helps.
-- After each trade the AI writes a **lesson**, and gets the fitting ones before the next decision.
+- When code finds a fault in how a decision was made, the AI writes a **lesson** without being told how
+  the trade ended, and gets the fitting ones before the next decision.
 - Its **record** in multiples of the risk is part of every decision.
 - Opinions of advisors are written down before the outcome is known. One whose doubts would have cost
   money loses its say.
@@ -112,6 +116,8 @@ evidence page therefore show the strategies only. Judge the AI by its record in 
 
 ## Cost and privacy
 
-One decision is one question: two markets on hourly bars make 48 a day. Every question sends prices,
+One decision is one question per agent. Two markets, looked at every ten minutes, make about 290
+questions a day, and news and your own agents add to that. Raise `team.look_minutes` when your plan
+runs out. Every question sends prices,
 positions, results and settings to the provider you chose, but never passwords or keys. Articles and
 headlines are text by strangers. The prompt says so, but the limits in code are what protects you.

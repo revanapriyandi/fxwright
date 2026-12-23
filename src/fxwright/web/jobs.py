@@ -27,8 +27,9 @@ _KINDS = {
     "probe": Kind((), True, 120),
     "doctor": Kind(("--json",), True, 120),
     "trial": Kind((), True, 120),
+    "verify": Kind(("--json",), True, 600),
     "add": Kind((), False, 600),
-    "ai": Kind((), False, 400),
+    "ai": Kind((), False, 900),
     "learn": Kind((), False, 3600),
     "backtest": Kind(("--json",), True, 3600),
     "practice": Kind((), False, 3600),
@@ -69,8 +70,9 @@ class Jobs:
                 path = self._path
                 if draft is not None:
                     path = Path(folder) / "config.yaml"
-                    path.write_text(yaml.safe_dump({**draft, "data_dir": folder}), encoding="utf-8")
-                outcome = _execute(name, command(path, name, *_KINDS[name].arguments, *extra), env)
+                    path.write_text(yaml.safe_dump({"data_dir": folder, **draft}), encoding="utf-8")
+                does = "doctor" if name == "verify" else name
+                outcome = _execute(name, command(path, does, *_KINDS[name].arguments, *extra), env)
         except subprocess.TimeoutExpired:
             outcome = {"ok": False, "error": "No answer in time."}
         except Exception as exc:

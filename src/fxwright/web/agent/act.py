@@ -119,8 +119,12 @@ ACT: dict[str, Tool] = {
     ),
     "control_bot": Tool(
         "act",
-        "Start or stop the trading bot, or let it learn from the latest prices.",
-        {"action": {"type": "string", "enum": ["start", "stop", "learn"]}, "reason": REASON},
+        "Start or stop the trading bot, let it learn from the latest prices, or call the team of "
+        "agents to `decide` right now whether to open or close something.",
+        {
+            "action": {"type": "string", "enum": ["start", "stop", "learn", "decide"]},
+            "reason": REASON,
+        },
         lambda app, given: app.control(given)["status"]["bot"],
     ),
     "halt_trading": Tool(

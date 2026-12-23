@@ -1,6 +1,7 @@
 import { ACCOUNT } from './account';
 import { ACTIVITY } from './activity';
 import { AGENT } from './agent';
+import { AGENTS } from './agents';
 import { DATA } from './data';
 import { PLAN } from './plan';
 import { PLAYBOOK } from './playbook';
@@ -15,6 +16,7 @@ import { MONEY } from './money';
 import { NEWS } from './news';
 import { OVERVIEW } from './overview';
 import { PRICES } from './prices';
+import { ROOM } from './room';
 import { SETTINGS } from './settings';
 import { SETUP } from './setup';
 import { SHARED } from './shared';
@@ -29,6 +31,8 @@ export const ID: Partial<Record<string, string>> = {
   ...AI,
   ...CHART,
   ...AGENT,
+  ...AGENTS,
+  ...ROOM,
   ...DATA,
   ...PLAN,
   ...PLAYBOOK,

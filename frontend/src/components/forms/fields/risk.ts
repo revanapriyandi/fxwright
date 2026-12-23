@@ -82,6 +82,36 @@ export const TRADE_LIMITS: Field[] = [
     step: 1,
   },
   {
+    path: 'risk.max_losses_per_market',
+    label: t('Losing trades per market and day'),
+    help: t('That market then pauses until tomorrow, and the others go on.'),
+    kind: 'number',
+    min: 1,
+    max: 50,
+    step: 1,
+  },
+  {
+    path: 'risk.market_pause_minutes',
+    label: t('Rest in a market after a trade'),
+    kind: 'number',
+    unit: t('minutes'),
+    min: 0,
+    max: 1440,
+    step: 5,
+  },
+  {
+    path: 'risk.max_leverage',
+    label: t('Most worth of open trades'),
+    help: t(
+      'In times your equity, your own positions included. A price gap can jump over any stop.',
+    ),
+    kind: 'number',
+    unit: '×',
+    min: 1,
+    max: 30,
+    step: 1,
+  },
+  {
     path: 'risk.max_margin_use_pct',
     label: t('Most margin in use'),
     kind: 'number',
@@ -89,6 +119,18 @@ export const TRADE_LIMITS: Field[] = [
     min: 1,
     max: 80,
     step: 1,
+  },
+  {
+    path: 'team.owner_positions',
+    label: t('Positions you open by hand'),
+    help: t(
+      'They always use up the limits. When looked after, they also get a stop if they have none, and close with the others at a loss limit.',
+    ),
+    kind: 'select',
+    options: [
+      ['count', t('Only count their risk')],
+      ['manage', t('Look after them too')],
+    ],
   },
   {
     path: 'risk.close_before_weekend',

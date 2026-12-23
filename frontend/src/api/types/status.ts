@@ -92,10 +92,20 @@ export interface Status {
   markets: MarketRow[];
 }
 
+/** On a server without a browser: the page the owner opens on another device. */
+export interface SignInNote {
+  url: string;
+  /** To enter over there. */
+  code: string;
+  /** That page gives a code instead, which has to come back. */
+  wants_code: boolean;
+}
+
 export interface AppState {
   version: string;
   configured: boolean;
   problem: string | null;
   jobs: Record<string, JobState>;
+  sign_in: SignInNote | null;
   status: Status | null;
 }

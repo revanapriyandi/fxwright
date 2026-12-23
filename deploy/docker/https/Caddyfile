@@ -1,0 +1,11 @@
+# Answers on port 443 for one name only and hands everything to FXWright on the same server.
+# The certificate is made here. That is enough behind Cloudflare with SSL mode "Full".
+{
+	auto_https disable_redirects
+	admin off
+}
+
+{$FXWRIGHT_DOMAIN} {
+	tls internal
+	reverse_proxy 127.0.0.1:8787
+}

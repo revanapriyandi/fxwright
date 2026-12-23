@@ -34,6 +34,22 @@ CREATE TABLE IF NOT EXISTS opinions (
     r REAL                           -- result of the trade, once it is known
 );
 CREATE INDEX IF NOT EXISTS opinions_open ON opinions(symbol) WHERE r IS NULL;
+CREATE TABLE IF NOT EXISTS thoughts (   -- everything a decision of the AI was made of
+    id INTEGER PRIMARY KEY, time REAL NOT NULL, symbol TEXT NOT NULL, action TEXT NOT NULL,
+    outcome TEXT NOT NULL, body TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS thoughts_time ON thoughts(time);
+CREATE TABLE IF NOT EXISTS views (      -- what every agent would have done, and how it ended
+    id INTEGER PRIMARY KEY, thought INTEGER NOT NULL, agent TEXT NOT NULL, time REAL NOT NULL,
+    symbol TEXT NOT NULL, action TEXT NOT NULL, price REAL, stop REAL, target REAL, expires REAL,
+    r REAL
+);
+CREATE INDEX IF NOT EXISTS views_open ON views(symbol) WHERE r IS NULL;
+CREATE TABLE IF NOT EXISTS incidents (
+    time REAL NOT NULL, kind TEXT NOT NULL, symbol TEXT NOT NULL, what TEXT NOT NULL,
+    did TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS incidents_time ON incidents(time);
 CREATE TABLE IF NOT EXISTS models (
     symbol TEXT NOT NULL, strategy TEXT NOT NULL, created REAL NOT NULL, body TEXT NOT NULL,
     PRIMARY KEY (symbol, strategy)
@@ -172,6 +188,85 @@ class Store:
         ).fetchone()
         return list(json.loads(row["reasons"])) if row else []
 
+    # --- the thoughts of the team, and what became of them ---
+    def log_thought(
+        self, now: float, symbol: str, action: str, outcome: str, body: dict[str, Any]
+    ) -> int:
+        row = self._db.execute(
+            "INSERT INTO thoughts(time, symbol, action, outcome, body) VALUES(?,?,?,?,?)",
+            (now, symbol, action, outcome, json.dumps(body, ensure_ascii=False)),
+        )
+        return int(row.lastrowid or 0)
+
+    def thoughts(self, limit: int, symbol: str = "") -> list[sqlite3.Row]:
+        return self._db.execute(
+            "SELECT id, time, symbol, action, outcome FROM thoughts WHERE ?1 IN ('', symbol) "
+            "ORDER BY time DESC, id DESC LIMIT ?2",
+            (symbol, limit),
+        ).fetchall()
+
+    def thought(self, id: int) -> dict[str, Any] | None:
+        row = self._db.execute("SELECT * FROM thoughts WHERE id=?", (id,)).fetchone()
+        return {**dict(row), "body": json.loads(row["body"])} if row else None
+
+    def thought_at(self, symbol: str, when: float) -> dict[str, Any] | None:
+        row = self._db.execute(
+            "SELECT id FROM thoughts WHERE symbol=? AND time BETWEEN ? AND ? "
+            "ORDER BY ABS(time-?) LIMIT 1",
+            (symbol, when - 120, when + 120, when),
+        ).fetchone()
+        return self.thought(row["id"]) if row else None
+
+    def change_thought(self, id: int, **fields: Any) -> None:
+        """Add something that was found out later, such as the measured influence."""
+        found = self.thought(id)
+        if found:
+            body = json.dumps({**found["body"], **fields}, ensure_ascii=False)
+            self._db.execute("UPDATE thoughts SET body=? WHERE id=?", (body, id))
+
+    def log_view(self, thought: int, agent: str, symbol: str, action: str, bet: Bet) -> None:
+        is_trade = action in ("buy", "sell")
+        self._db.execute(
+            "INSERT INTO views(thought, agent, time, symbol, action, price, stop, target, expires, "
+            "r) VALUES(?,?,?,?,?,?,?,?,?,?)",
+            (
+                *(thought, agent, bet.opened, symbol, action, bet.price, bet.stop, bet.target),
+                *(bet.expires, None if is_trade else 0.0),
+            ),
+        )
+
+    def open_views(self, symbol: str) -> list[tuple[int, Bet]]:
+        rows = self._db.execute("SELECT * FROM views WHERE symbol=? AND r IS NULL", (symbol,))
+        return [
+            (
+                row["id"],
+                Bet(
+                    1 if row["action"] == "buy" else -1,
+                    *(row["price"], row["stop"], row["target"], row["time"], row["expires"]),
+                ),
+            )
+            for row in rows.fetchall()
+        ]
+
+    def settle_view(self, id: int, r: float) -> None:
+        self._db.execute("UPDATE views SET r=? WHERE id=?", (r, id))
+
+    def views(self, agent: str = "", since: float = 0, thought: int = 0) -> list[sqlite3.Row]:
+        return self._db.execute(
+            "SELECT * FROM views WHERE ?1 IN ('', agent) AND time>=?2 AND ?3 IN (0, thought) "
+            "ORDER BY time, id",
+            (agent, since, thought),
+        ).fetchall()
+
+    def log_incident(self, now: float, kind: str, symbol: str, what: str, did: str) -> None:
+        self._db.execute("INSERT INTO incidents VALUES(?,?,?,?,?)", (now, kind, symbol, what, did))
+
+    def incidents(self, limit: int, since: float = 0) -> list[sqlite3.Row]:
+        return self._db.execute(
+            "SELECT * FROM incidents WHERE time>=? ORDER BY time DESC, rowid DESC LIMIT ?",
+            (since, limit),
+        ).fetchall()
+
     # --- opinions of the advisors, and what became of them ---
     def log_opinions(self, symbol: str, strategy: str, bet: Bet, said: list[Opinion]) -> None:
         self._db.executemany(
@@ -228,7 +323,8 @@ class Store:
             self._db.execute("DELETE FROM kv WHERE key GLOB ?", (key,))
 
     def prune(self, before: float) -> None:
-        self._db.execute("DELETE FROM decisions WHERE time<?", (before,))
+        for table in ("decisions", "thoughts", "incidents"):
+            self._db.execute(f"DELETE FROM {table} WHERE time<?", (before,))
 
     # --- equity curve ---
     def log_equity(self, now: float, equity: float, balance: float) -> None:

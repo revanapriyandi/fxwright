@@ -1,0 +1,1 @@
+import{$r as e,Zi as t,dt as n,ht as r,un as i,vo as a}from"./index-DygwCOF_.js";var o=a();function s({title:a,about:s}){let c=r();return o.jsxs(i,{variant:`outline`,size:`sm`,onClick:()=>c({title:a,body:o.jsx(n,{about:s(),isOpen:!0})}),children:[o.jsx(e,{}),` `,t(`Explain`)]})}export{s as t};

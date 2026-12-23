@@ -105,6 +105,7 @@ class Brain:
         self.context: ContextTable = empty_table()
         self.suspended: set[tuple[str, str]] = set()
         self.muted: set[str] = set()  # AI voices whose doubts were wrong too often
+        self.earned: set[str] = set()  # and those whose doubts were right
 
     def load(self, models: list[StrategyModel]) -> None:
         self._models = {(m.symbol, m.strategy): m for m in models}

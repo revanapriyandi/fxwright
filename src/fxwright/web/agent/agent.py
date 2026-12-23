@@ -35,6 +35,10 @@ _LOOK_EVERY = 5.0
 _TALK_LASTS = 1800.0  # after this, the next time starts with a clean table
 _LANGUAGES = ("en", "id")
 _PROPOSAL = "proposal:"
+_TEAM_ONLY = (
+    "Only the team of agents opens positions by itself. Use control_bot with `decide` to have it "
+    "decide right now."
+)
 _PROPOSAL_LASTS = 900.0
 
 
@@ -85,7 +89,7 @@ class Agent:
     @staticmethod
     def _standing(config: Config, store: Store) -> dict[str, Any]:
         """Its record, and why it asks although it may act alone."""
-        return {"record": record(store), "held": mandate(config, store).why or None}
+        return {"record": record(store), "held": mandate(config).why or None}
 
     def act(self, body: dict[str, Any]) -> dict[str, Any]:
         action = body.get("action")
@@ -258,6 +262,8 @@ class Agent:
             if tool.kind == "act":
                 if self._app.config().agent.permission == "look":
                     raise FatalError("The owner lets the agent look, but not act.")
+                if call.name == "place_order" and call.id and self._leaves_it_to_the_team():
+                    raise FatalError(_TEAM_ONLY)
                 if (problem_text := self._review(call.name, call.input, item)) is not None:
                     raise FatalError(problem_text)
                 if not self._is_approved(conversation, tool, item):
@@ -274,6 +280,10 @@ class Agent:
             return text or type(exc).__name__, True
         self._mark(item, state="done")
         return json.dumps(done, default=str, ensure_ascii=False)[:_MOST_RESULT], False
+
+    def _leaves_it_to_the_team(self) -> bool:
+        """Awake by itself it opens nothing: there is one journal, and one place that decides."""
+        return self._is_alone and self._app.config().is_led_by_ai
 
     def _review(self, name: str, given: dict[str, Any], item: dict[str, Any]) -> str | None:
         """Known before the owner is asked, and checked again when it is carried out."""
@@ -299,7 +309,7 @@ class Agent:
             return self._answers.pop(item["id"])
 
     def _works_alone(self, tool: Tool, given: dict[str, Any]) -> bool:
-        if tool.always_ask or self._app.with_store(mandate).may != "act":
+        if tool.always_ask or mandate(self._app.config()).may != "act":
             return False
         return "ticket" not in given or orders.is_own(self._app, given)
 

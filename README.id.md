@@ -68,21 +68,33 @@ belajar, tetapi tidak trading.
 | Pekerjaan | Kapan |
 |---|---|
 | Mengunduh histori sampai 5 tahun, lalu terus menambah arsip | saat pertama jalan, lalu setiap hari |
-| Melatih ulang dan menguji semua strategi serta model AI | tiap 24 jam, tanpa menghentikan trading |
+| Melatih ulang dan menguji semua strategi serta model AI | tiap minggu; model baru harus menang dulu atas yang lama |
 | Membaca VIX, ketidakpastian kebijakan, suku bunga AS, dan kalender berita | terus-menerus |
-| Menimbang semua bukti, memutuskan, menghitung lot, memasang SL dan TP | setiap bar tutup |
-| Menulis pelajaran dari hasil transaksi | setelah transaksi ditutup |
+| Memantau harga, risiko, dan posisi | tiap 2 detik |
+| Membaca berita baru | tiap 90 detik |
+| Menimbang semua bukti, memutuskan, menghitung lot, memasang SL dan TP | setiap bar tutup, tiap 10 menit, dan seketika saat ada pemicu |
+| Menulis pelajaran | saat kode menemukan kesalahan dalam proses keputusan |
 | Menggambar prediksi dan hasil latihan | setiap bar, setiap latihan, dan setiap transaksi |
 | Menyambung ulang dan mencocokkan posisi | saat ada gangguan |
 
 Gambarnya ada di halaman Aktivitas, dan dikirim ke Telegram bila diatur.
 
-## Satu otak
+## Satu tim
 
-Setiap bar ditutup, AI menerima semua bukti: perkiraan model yang dilatih dari harga pialang Anda,
-usulan tiap strategi beserta hasil ujinya, indikator, berita, dan pelajaran dari transaksi
-sebelumnya. Ia lalu memutuskan beli, jual, tunggu, atau tutup. Ukuran lot dan semua batas dijaga oleh
-kode, dari satu tempat: **Pengaturan > Risiko**.
+| Anggota | Tugas |
+|---|---|
+| **Periset** (AI) | membaca berita dan melaporkan fakta beserta sumbernya |
+| **Pengambil keputusan** (AI) | menimbang semua bukti: beli, jual, tunggu, atau tutup |
+| **Agen buatan Anda** (AI) | pendapat kedua yang bisa memperkecil atau membatalkan transaksi |
+| **Penjaga risiko** (kode) | menjaga semua batas di **Pengaturan > Risiko** |
+| **Eksekutor** (kode) | mengirim order sekali saja dan mencocokkannya dengan pialang |
+
+Tim inilah yang membuka dan menutup posisi, tanpa klik dari Anda. Jalur lainnya hanya transaksi
+manual Anda sendiri, dan tim langsung menghitungnya. Lihat mereka bekerja di **Agen > Ruang rapat**
+dalam 3D: masuk ke ruangan, ikut bicara, atau tambah agen baru di kursi kosong.
+
+Rincian: [tim agen](docs/agents.md), [dasar ilmiahnya](docs/research.md), dan
+[memasang di server](docs/server.md).
 
 Pilih AI-nya di **Pengaturan > AI**: Codex (pakai paket ChatGPT Anda), Claude, OpenRouter, Gemini,
 OpenAI, DeepSeek, Grok, Mistral, Groq, Ollama (gratis, di komputer sendiri), atau server sendiri.

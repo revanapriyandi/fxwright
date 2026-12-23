@@ -12,14 +12,26 @@ export const MISSION: Field[] = [
     kind: 'area',
     optional: true,
   },
+  {
+    path: 'agent.wake_minutes',
+    label: t('Check the mission by itself every'),
+    help: t(
+      'The assistant of the chat then writes to you unasked. 0 means only when you ask.',
+    ),
+    kind: 'number',
+    unit: t('minutes'),
+    min: 0,
+    max: 1440,
+    step: 5,
+  },
 ];
 
 export const THINKING: Field[] = [
   {
-    path: 'agent.wake_minutes',
+    path: 'team.look_minutes',
     label: t('Look in between every'),
     help: t(
-      'It always decides at the close of a bar. This adds looks in between, and a price alert wakes it as well. 0 means no extra looks.',
+      'The team decides right after the start and at the close of every bar. This adds looks in between, and a price it waits for wakes it as well. 0 means no extra looks.',
     ),
     kind: 'number',
     unit: t('minutes'),

@@ -1,5 +1,6 @@
 import {
   Activity,
+  Bot,
   CandlestickChart,
   ChartNoAxesCombined,
   FlaskConical,
@@ -38,6 +39,12 @@ export const PAGES: PageEntry[] = [
     Icon: ChartNoAxesCombined,
     name: t('Performance'),
     Page: lazy(() => import('@/features/performance/PerformancePage')),
+  },
+  {
+    path: 'agents',
+    Icon: Bot,
+    name: t('Agents'),
+    Page: lazy(() => import('@/features/agents/AgentsPage')),
   },
   {
     path: 'strategies',

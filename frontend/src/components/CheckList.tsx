@@ -17,7 +17,10 @@ function Verdict({ ok }: { ok: boolean | null }): ReactElement {
 export const CheckList = ({ checks }: { checks: Check[] }): ReactElement => (
   <ul className="divide-y text-sm">
     {checks.map((check) => (
-      <li key={check.text} className="flex flex-wrap items-center gap-3 py-3">
+      <li
+        key={check.text}
+        className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-start gap-2 py-2.5"
+      >
         <Verdict ok={check.ok} />
         <span>{tx(check.text)}</span>
       </li>

@@ -1,17 +1,25 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
 
-from fxwright.brain.advisors import LLMAdvisor, NewsAdvisor, TurmoilAdvisor, World
+from fxwright.brain.advisors import (
+    LLMAdvisor,
+    NewsAdvisor,
+    ShockAdvisor,
+    TurmoilAdvisor,
+    World,
+)
 from fxwright.brokers.sim import SimBroker
 from fxwright.config import CostConfig, NewsConfig, TurmoilConfig
 from fxwright.data.context import GlobalContext
 from fxwright.data.history import History
-from fxwright.data.news import Calendar, Headlines
+from fxwright.data.news import Calendar, Headlines, _clean
 from fxwright.data.web import fetch
 from fxwright.domain import Bars, BrokerError, FatalError, Signal
 from fxwright.synthetic import synthetic_market
@@ -92,7 +100,7 @@ def test_context_survives_an_outage_from_cache(tmp_path: Path) -> None:
 
 def test_news_blocks_only_the_currencies_involved() -> None:
     calendar = Calendar("u", download=lambda url: json.dumps(EVENTS).encode())
-    advisor = NewsAdvisor(NewsConfig(), calendar)
+    advisor = NewsAdvisor(NewsConfig(style="avoid"), calendar)
     assert advisor.review(signal("XAUUSD"), NOW, BARS).multiplier == 0
     assert advisor.review(signal("EURGBP"), NOW, BARS).multiplier == 1
     assert advisor.review(signal("EURUSD"), NOW + 3600, BARS).multiplier == 1
@@ -100,11 +108,43 @@ def test_news_blocks_only_the_currencies_involved() -> None:
 
 @pytest.mark.parametrize(("on_error", "expected"), [("block", 0), ("allow", 1)])
 def test_missing_calendar_follows_the_configuration(on_error: str, expected: float) -> None:
-    config = NewsConfig.model_validate({"on_error": on_error})
+    config = NewsConfig.model_validate({"on_error": on_error, "style": "avoid"})
     assert (
         NewsAdvisor(config, Calendar("u", download=broken)).review(signal("EURUSD"), NOW, BARS)[0]
         == expected
     )
+
+
+def test_news_changes_size_and_timing_instead_of_stopping() -> None:
+    calendar = Calendar("u", download=lambda url: json.dumps(EVENTS).encode())
+    advisor = NewsAdvisor(NewsConfig(), calendar)
+
+    def share(minutes_after: float, bar_closed_minutes_ago: float) -> float:
+        now = NOW + 20 * 60 + minutes_after * 60  # the release is at 12:20 UTC
+        close = now - bar_closed_minutes_ago * 60
+        bars = BARS[-60:]
+        times = (np.arange(60) - 60) * 3600 + int(close)
+        return advisor.review(signal("EURUSD"), now, replace(bars, time=times)).multiplier
+
+    assert share(-30, 1) == 0.5  # ahead, within one bar
+    assert share(10, 15) == 0  # out, but no full bar has seen it yet
+    assert share(20, 5) == 0.5  # the bar with the release has closed
+    assert share(180, 1) == 1
+    lost = NewsAdvisor(NewsConfig(), Calendar("u", download=broken))
+    assert lost.review(signal("EURUSD"), NOW, BARS).multiplier == 0.5
+
+
+@pytest.mark.parametrize(("size", "expected"), [(1, 1), (3, 0.5), (8, 0)])
+def test_after_a_jump_the_next_trade_is_smaller_or_waits(size: float, expected: float) -> None:
+    usual = float(np.median(BARS.high[-100:] - BARS.low[-100:]))
+    high = BARS.high.copy()
+    high[-1] = BARS.low[-1] + size * usual
+    bars = replace(BARS, high=high)
+    assert ShockAdvisor().review(signal("EURUSD"), NOW, bars).multiplier == expected
+
+
+def test_headlines_lose_invisible_and_look_alike_letters() -> None:
+    assert _clean("F\u200bed \uff23uts\u202e") == "Fed Cuts"
 
 
 @pytest.mark.parametrize(("vix", "expected"), [(None, 1), (15, 1), (33, 0.5), (60, 0)])

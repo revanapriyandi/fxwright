@@ -1,1 +1,0 @@
-import{Ka as e,_n as t,lt as n}from"./index-BclJrGB6.js";var r=e();function i({query:e,size:i,children:a}){return e.data===void 0?e.error?r.jsx(t,{tone:`bad`,children:e.error.message}):r.jsx(n,{chart:i}):r.jsx(r.Fragment,{children:a(e.data)})}export{i as t};

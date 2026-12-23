@@ -91,12 +91,14 @@ def test_opinions_are_kept_until_they_are_settled() -> None:
     assert len(store.open_opinions("EURUSD")) == 1
 
 
-def test_a_finished_trade_becomes_a_lesson() -> None:
+def test_only_a_fault_in_the_decision_becomes_a_lesson() -> None:
     store = Store(":memory:")
 
     class Model:
         def fill(self, system: str, text: str, shape: Any) -> Any:
             assert "trend_breakout: buy, trend" in text
+            assert "Not in the evidence: 99.9" in text
+            assert '"r"' not in text  # the result stays hidden
             return Lesson(lesson="Wait for the news.", is_chance=False)
 
     reflector = Reflector(store, lambda: Model())  # type: ignore[arg-type, return-value]
@@ -106,6 +108,13 @@ def test_a_finished_trade_becomes_a_lesson() -> None:
         "closed, pnl) VALUES('a','EURUSD','trend_breakout',1,0.1,10,'closed',2000,3000,-10)"
     )
     store.log_decision(2001, "EURUSD", "opened", ["trend_breakout: buy, trend"])
+    reflector.tick(3500)
+    assert store.get(KEY) is None  # a loss alone teaches nothing
+    store.set("lessons_until", 1000)
+    answer = {"action": "buy", "reason": "RSI at 99.9", "stop": 1, "target": 2, "share": 1}
+    said = [{"id": "d", "name": "D", "role": "decide", "answer": answer, "problem": ""}]
+    known = {"trained_model": {"chance_buy_wins": 1, "chance_sell_wins": 0, "chance_needed": 0.5}}
+    store.log_thought(2001, "EURUSD", "buy", "opened", {"known": known, "said": said})
     for _ in range(200):
         reflector.tick(4000)
         if store.get(KEY):
@@ -114,7 +123,7 @@ def test_a_finished_trade_becomes_a_lesson() -> None:
     lesson = store.get(KEY)[0]
     assert (lesson["r"], lesson["lesson"]) == (-1.0, "Wait for the news.")
     assert recall(store, "EURUSD", "trend_breakout") == [
-        "EURUSD trend_breakout -1.0R: Wait for the news."
+        "EURUSD trend_breakout: Wait for the news."
     ]
     reflector.tick(5000)
     assert len(store.get(KEY)) == 1  # one lesson per trade

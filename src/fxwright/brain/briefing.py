@@ -11,7 +11,7 @@ from fxwright.brain.forecast import AIForecast
 from fxwright.brain.market_state import atr, regime
 from fxwright.brain.picture import describe
 from fxwright.config import MarketConfig
-from fxwright.domain import Bars, SymbolSpec, Tick
+from fxwright.domain import TIMEFRAMES, Bars, SymbolSpec, Tick
 
 _RECENT = 24
 _WIDEST_SPREAD = 0.5  # the AI sees expensive proposals too, with their cost
@@ -25,7 +25,12 @@ def gather(
     tick: Tick,
     spec: SymbolSpec,
     now: float,
+    inner: Bars | None = None,
 ) -> dict[str, Any]:
+    """`inner` holds shorter bars since the last close, for a look between two closes."""
+    closed = int(bars.time[-1]) + TIMEFRAMES[market.timeframe]
+    # What a strategy saw at the last close is still its answer until the next one.
+    at = closed if closed < now < closed + TIMEFRAMES[market.timeframe] else now
     return {
         "market": market.symbol,
         "bar_length": market.timeframe,
@@ -35,10 +40,24 @@ def gather(
         "usual_bar_range": float(f"{atr(bars, 14):.5g}"),
         "regime": regime(bars),
         "trained_model": _forecast(brain, market, bars),
-        "strategies": _strategies(brain, market, bars, tick, spec, now),
+        "strategies": _strategies(brain, market, bars, tick, spec, at),
         "chart": {**describe(bars), "last_bars_open_high_low_close": _recent(bars)},
         "larger_chart": describe(larger) if len(larger) else None,
+        "running_bar": _running(inner, closed, tick, now),
     }
+
+
+def _running(inner: Bars | None, closed: int, tick: Tick, now: float) -> dict[str, Any]:
+    """The bar that is not finished yet. Nothing in it is missing or late."""
+    found: dict[str, Any] = {"minutes_since_last_close": max(round((now - closed) / 60), 0)}
+    since = None if inner is None else inner[int(np.searchsorted(inner.time, closed)) :]
+    if since is not None and len(since):
+        found |= {
+            "open": float(since.open[0]),
+            "high": max(float(since.high.max()), tick.bid),
+            "low": min(float(since.low.min()), tick.bid),
+        }
+    return {**found, "now": tick.bid}
 
 
 def _recent(bars: Bars) -> list[list[float]]:

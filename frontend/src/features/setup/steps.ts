@@ -1,7 +1,8 @@
-import { ListChecks, Brain, UserRound, Wallet } from 'lucide-react';
+import { Brain, ListChecks, ShieldCheck, UserRound, Wallet } from 'lucide-react';
 
 import { t } from '@/lib/i18n';
 
+import { CheckStep } from './check/CheckStep';
 import { PlanStep } from './plan/PlanStep';
 import { AboutStep } from './steps/AboutStep';
 import { AccountStep, accountProblem } from './steps/AccountStep';
@@ -36,5 +37,13 @@ export const STEPS: Step[] = [
     Icon: ListChecks,
     title: t('Your plan'),
     View: PlanStep,
+    problem: ({ planning }) =>
+      planning.plan ? null : t('Wait for the plan, or make one with fixed rules.'),
+  },
+  {
+    name: t('Check'),
+    Icon: ShieldCheck,
+    title: t('Check everything and start'),
+    View: CheckStep,
   },
 ];

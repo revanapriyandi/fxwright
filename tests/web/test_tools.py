@@ -77,7 +77,9 @@ def test_the_owner_can_halt_and_resume(practice: Client) -> None:
 def test_terminals_and_packages_are_listed(practice: Client) -> None:
     status, found = practice.get("/api/terminals")
     assert status == 200
-    assert set(found) == {"supported", "connector", "terminals"}
+    assert set(found) == {"supported", "connector", "remote", "terminals"}
+    assert found["remote"] is False  # never on the computer of the owner
+    assert practice.post("/api/screen", {"kind": "open"})[0] == 409
     assert set(practice.get("/api/settings")[1]["packages"]) == {"mt5", "claude"}
     # Only known packages can be installed.
     assert practice.post("/api/jobs", {"name": "add", "package": "evil"})[0] == 422
