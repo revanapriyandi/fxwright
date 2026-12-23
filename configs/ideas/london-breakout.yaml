@@ -1,0 +1,12 @@
+# An idea for `fxwright research configs/ideas/london-breakout.yaml`. Write it down first, then test it once.
+name: London breaks out of the Asian range
+why: >-
+  Orders that wait for the London open are carried out within the first hours, and push the price
+  beyond the quiet range of the night.
+strategy: session_breakout # built in, or from one of your `plugins`
+params: {stop_range: 1.0, reward: 2.5}
+symbols: [EURUSD, GBPUSD, EURGBP]
+timeframe: H1
+since: 2022-01-01
+until: 2026-07-01 # that day itself is not tested; keep the latest months for a second look
+tried_before: 0 # be honest: how many other ideas did you try until this one looked good?

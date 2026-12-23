@@ -24,7 +24,7 @@ from fxwright.memory import Memory
 from fxwright.playbook import Playbook
 from fxwright.risk import RiskGuard
 from fxwright.store import Store
-from fxwright.team import KEPT, voice_of
+from fxwright.team import KEPT, leans, voice_of
 from fxwright.web.inputs import number, problem
 
 if TYPE_CHECKING:
@@ -80,6 +80,7 @@ def overview(config: Config, store: Store) -> dict[str, Any]:
                 "won": sum(r > 0 for r in trades),
                 "mean_r": _mean(trades),
                 "curve": list(accumulate(trades)),
+                "leans": leans(store, key),
                 "last": next((one for one in said if one["key"] == key), None),
                 "standing": _standing(member, key, store),
                 "against_lead": paired(

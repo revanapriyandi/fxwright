@@ -31,6 +31,32 @@ function lastOf({ last }: AgentRecord): string {
   return `${actionName(action ?? 'none')}. ${reason ?? ''}`;
 }
 
+const AGAINST_GUESSING: Record<AgentRecord['leans']['against_guessing'], string> = {
+  better: t('better than guessing'),
+  worse: t('worse than guessing'),
+  unclear: t('no different from guessing so far'),
+  'too few': t('too early to tell'),
+};
+
+/** Where it thinks the price goes first is judged even while it waits. */
+function Leans({ leans }: Pick<AgentRecord, 'leans'>): ReactElement {
+  const { judged, right, named_on_average: named, against_guessing } = leans;
+  return (
+    <p className="leading-relaxed text-muted-foreground">
+      {judged === 0
+        ? t('Direction: nothing judged yet')
+        : t('Direction: right {n} of {all} times ({pct}), {verdict}', {
+            n: right,
+            all: judged,
+            pct: formatPercent((right / judged) * 100),
+            verdict: AGAINST_GUESSING[against_guessing],
+          })}
+      {named !== null &&
+        ` · ${t('it was {pct} sure on average', { pct: formatPercent(named * 100) })}`}
+    </p>
+  );
+}
+
 const Figure = ({ name, value }: { name: string; value: string }): ReactElement => (
   <div>
     <dt className="text-muted-foreground">{name}</dt>
@@ -88,6 +114,7 @@ export function AgentCard({ agent, onEdit }: Props): ReactElement {
           />
         </dl>
       )}
+      {agent.role !== 'research' && <Leans leans={agent.leans} />}
     </li>
   );
 }

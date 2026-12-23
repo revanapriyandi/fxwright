@@ -1,0 +1,1 @@
+import{Dr as e,yo as t}from"./index-CaMdp9Fv.js";var n=t(),r=({className:t,children:r})=>n.jsx(`div`,{tabIndex:0,className:e(`h-full overflow-auto p-3 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset`,t),children:r});export{r as t};

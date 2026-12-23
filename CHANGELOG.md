@@ -34,6 +34,11 @@ forecaster, the evidence gate, global context, charts and unattended operation.
   opens only what is worth more than its costs. With real money the record has to prove it first.
 - Strategies without evidence no longer trade in demo accounts. Their proposals are written down and
   judged instead. `fxwright decisions` shows all records, and the AI's under other rules.
+- Every agent says at each look where it thinks the price goes first, also while it waits. Nothing is
+  traded on it, and its card shows whether that is better than guessing.
+- Fixed: a view from the middle of a bar was judged by the whole bar, prices before it included.
+- `fxwright research` tests an idea that was written down in a file, once, with the evidence gate. Every
+  attempt is kept, and makes the next proof harder.
 - One currency never carries more risk than a single trade may take.
 - A rule whose every setting lost money stays out, and `session_breakout` says that it cannot work on
   H4 bars or longer, where it never traded.

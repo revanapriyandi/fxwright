@@ -11,16 +11,17 @@ import pytest
 
 from fxwright.ai import Problem
 from fxwright.brain.core import Brain
-from fxwright.brain.experience import Bet
+from fxwright.brain.experience import Bet, outcome, touched
 from fxwright.brain.graph import graph, invented_numbers, problems
 from fxwright.brain.mind import Brief, Finding, Mind, Verdict, key_of
 from fxwright.brokers.sim import SimBroker
 from fxwright.config import Config, TeamConfig, TeamMember
-from fxwright.domain import Position, SendResult, SendStatus
+from fxwright.domain import Position, SendResult, SendStatus, Tick
 from fxwright.engine import Engine
 from fxwright.risk import RiskGuard
 from fxwright.store import Store
 from fxwright.synthetic import synthetic_market
+from fxwright.team import leans
 
 AI = {"connections": [{"provider": "codex", "model": "x"}]}
 HEADLINE = {"n": 1, "title": "Fed cuts", "source": "a.com", "link": "", "time_utc": "2020-01-01"}
@@ -583,3 +584,65 @@ def test_nobody_waits_for_news_that_was_just_read(make_config: Callable[..., Con
     assert "headlines_last_24h" not in agents.told["decider"]["world"]
     world.mind.read_news("EURUSD")
     assert len(asked) == 2  # and the news is read beside it
+
+
+# --- where the price goes first ---
+def leaning(side: str, chance: float) -> Callable[[dict[str, Any]], Verdict]:
+    return lambda facts: wait(facts).model_copy(update={"lean": side, "lean_chance": chance})
+
+
+def test_waiting_still_shows_what_an_agent_knows(make_config: Callable[..., Config]) -> None:
+    config = make_config(ai=AI, team=team(SECOND))
+    agents = Agents(decider=leaning("buy", 0.6), second=leaning("sell", 0.7))
+    world = World(config, agents)
+    lead, second = (key_of(member) for member in config.team.members)
+    for _ in range(120):
+        world.bar()
+    assert not world.store.orders("open", "closed")  # nothing is ever traded on it
+    up, down = leans(world.store, lead), leans(world.store, second)
+    assert up["judged"] > 20
+    assert up["named_on_average"] == 0.6
+    # Opposite answers about the same prices: one is right about as often as the other is wrong.
+    assert abs(up["right"] / up["judged"] + down["right"] / down["judged"] - 1) < 0.25
+    views = [v for v in world.store.views(f"lean:{lead}")]
+    assert sum(v["r"] is None for v in views) <= 1  # one at a time
+    for v in views:
+        assert v["target"] - v["price"] == pytest.approx(v["price"] - v["stop"])
+    told = agents.told["decider"]["experience"]["leans"]
+    assert told["judged"] >= up["judged"] - 1
+
+
+def test_guessing_is_told_apart_from_knowing() -> None:
+    store = Store(":memory:")
+
+    def record(key: str, right: int, wrong: int) -> str:
+        for i in range(right + wrong):
+            store.log_view(0, f"lean:{key}", key, "buy", Bet(1, 1.0, 0.9, 1.1, float(i), 9.0), 0.6)
+        for n, (id, _) in enumerate(store.open_views(key)):
+            store.settle_view(id, 1.0 if n < right else -1.0, 9.0)
+        return str(leans(store, key)["against_guessing"])
+
+    assert record("a", 15, 5) == "too few"
+    assert record("b", 52, 48) == "unclear"
+    assert record("c", 60, 40) == "better"
+    assert record("d", 40, 60) == "worse"
+
+
+def test_a_view_is_judged_by_prices_after_it_only() -> None:
+    hour = 3600.0
+    bars = synthetic_market(3).bars
+    start = float(bars.time[0])
+    low, high = float(bars.low[0]), float(bars.high[0])
+    middle = (low + high) / 2
+    # Said half an hour into the first bar, whose low was reached before that for all we know.
+    bet = Bet(1, middle, low, middle + 1, start + hour / 2, start + 99 * hour)
+    only_first = bars[:1]
+    assert outcome(bet, only_first, 3600) is None
+    assert outcome(bet._replace(opened=start + 5), only_first, 3600) == -1.0
+    assert touched(bet, Tick(0, low - 0.0001, low)) == -1.0
+    assert touched(bet, Tick(0, middle, middle)) is None
+    assert touched(bet, Tick(0, middle + 1, middle + 1)) == pytest.approx(1 / (middle - low))
+    # A sell leaves at the ask, so the bid alone does not reach its target.
+    sell = Bet(-1, 1.10, 1.11, 1.09, 0, 9)
+    assert touched(sell, Tick(0, 1.0899, 1.0901)) is None
+    assert touched(sell, Tick(0, 1.0898, 1.0900)) == pytest.approx(1.0)

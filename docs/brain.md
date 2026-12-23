@@ -120,7 +120,9 @@ four strategies qualified on EURUSD, GBPUSD or AUDUSD: 0 of 12.
 **The shared model does not qualify either.** On two years of hourly Yahoo prices of fourteen pairs it
 made 742 trades on unseen data: +0.078R a trade before costs, +0.015R after them, confidence 26%. That
 is within reach of luck. On eleven sets of fourteen random markets that move together it made between
--0.075R and +0.036R after costs, and qualified on none.
+-0.075R and +0.036R after costs, and qualified on none. Ten years of hourly prices of one broker,
+July 2016 to December 2026, then settled it: 1,590 trades on unseen data, +0.004R after costs, 95%
+interval from -0.062R to +0.075R. On four-hour bars it lost 0.037R a trade.
 
 That matches the research below. The built-in strategies are a sound starting point, not a money
 machine. With fixed rules and real money the bot sits still until something qualifies, by design.
@@ -132,6 +134,28 @@ Two more checks on the prices of one broker: feeding RSI, MACD, ADX and others t
 not help (profit factor 0.82 to 0.84 on EURUSD, 0.82 to 0.69 on GBPUSD, so
 `brain.learning.use_indicators` is off), and the result of similar earlier trades predicted nothing
 (3,632 trades, correlation 0.002), so it was not built in.
+
+## Test an idea of your own
+
+Write it down before you test it: the reason why anybody would pay you this profit, the rule, the
+markets and the days. [configs/ideas/london-breakout.yaml](../configs/ideas/london-breakout.yaml) is an example. A rule that is not
+built in is a [plugin](../CONTRIBUTING.md).
+
+    fxwright research configs/ideas/london-breakout.yaml
+
+It runs through the same simulator, costs and gate as everything else. Every test is one line in
+`data/research.jsonl`, the failed ones too, and counts as an attempt: the more there were, the
+stronger the next evidence has to be. The same rule on the same prices is answered from that file and
+not tested again. An idea that passes still does not trade. Add its strategy to a market, and it gathers
+a record there until learning finds the same.
+
+Look at old prices before you trust them. At one broker, the clock of two pairs was an hour off for
+fifteen months in 2015 and 2016, which would have ruined any rule that depends on the hour.
+
+**An example of why this matters.** Yen pairs seemed to fall after the Tokyo fixing at 00:55 UTC on
+days when importers pay their bills: +3.95 pips on 109 days of 2025 and 2026, and none on other days. The
+rule was frozen and tested on 472 earlier days of another source, 2016 to 2024: +0.96 pips before
+costs, **-1.35 after them**. It is not part of FXWright.
 
 ## Why it is built this way
 

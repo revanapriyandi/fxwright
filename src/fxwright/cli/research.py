@@ -7,12 +7,15 @@ import json
 import time
 from dataclasses import asdict
 from pathlib import Path
+from typing import Any
 
 from fxwright.backtest import run_backtest
+from fxwright.brain import hypothesis
 from fxwright.brain.again import compare
 from fxwright.brain.chance import CAUTION
 from fxwright.brain.learning import learn_all
 from fxwright.brain.mind import key_of
+from fxwright.brokers import create_broker
 from fxwright.charts import learning_chart
 from fxwright.cli.common import Add, load_data, open_history, open_store, print_models
 from fxwright.config import load_config
@@ -23,6 +26,7 @@ from fxwright.service import (
     load_models,
     save_models,
 )
+from fxwright.team import LEAN, leans
 
 _FEW = 30
 
@@ -71,7 +75,11 @@ def decisions(args: argparse.Namespace) -> int:
     print("Written down as they happened, after the spread and before slippage:")
     for agent in store.voters():
         r = [v["r"] for v in store.views(agent) if v["r"] is not None and v["action"] != "wait"]
-        if r:
+        if agent.startswith(LEAN):
+            known = leans(store, agent.removeprefix(LEAN))
+            text = f"right {known['right']} of {known['judged']} times, guessing: half"
+            print(f"  {agent:<34} {text} ({known['against_guessing']})")
+        elif r:
             print(f"  {agent:<34} {_summary(r)}")
     lead = next((m for m in config.team.members if m.role == "decide" and m.enabled), None)
     claims = store.claims(key_of(lead)) if lead else []
@@ -87,6 +95,39 @@ def decisions(args: argparse.Namespace) -> int:
             f"{_summary(outcome.later)}"
         )
     return 0
+
+
+def research(args: argparse.Namespace) -> int:
+    """Test an idea that was written down before, once."""
+    config, idea = load_config(args.config), hypothesis.load(args.file)
+    broker, history = create_broker(config), open_history(config)
+    now = time.time()
+    broker.connect()
+    try:
+        years = (now - hypothesis.start(idea)) / (365.25 * 86_400)
+        data = {s: history.update(broker, s, idea.timeframe, years) for s in idea.symbols}
+    finally:
+        broker.close()
+    notebook = hypothesis.Notebook(config.data_dir / "research.jsonl")
+    print(_verdict(hypothesis.examine(idea, data, config, notebook, now)))
+    return 0
+
+
+def _verdict(row: dict[str, Any]) -> str:
+    s = row["stats"]
+    lines = [
+        f"{'PASS' if row['passed'] else 'fail'}  {row['name']} (attempt {row['attempt']}, "
+        f"prices {row['data']}, rule {row['rule']})",
+        f"      {s['trades']:.0f} trades, {s['mean_r'] + s['mean_cost_r']:+.3f}R before costs, "
+        f"{s['mean_r']:+.3f}R after, confidence {s['confidence']:.0%}",
+        *(f"      {reason}" for reason in row["reasons"]),
+    ]
+    if row["is_known"]:
+        lines.append("      This rule was tested on these prices before. It does not count again.")
+    if row["passed"]:
+        lines.append("      Next: add the strategy to a market. It is written down, not traded,")
+        lines.append("      until learning on that market finds the same.")
+    return "\n".join(lines)
 
 
 def _summary(r: list[float]) -> str:
@@ -109,6 +150,8 @@ def register(add: Add) -> None:
     command.add_argument("--json", action="store_true")
     command.add_argument("--balance", type=float, default=1000.0)
     add("decisions", decisions, "what became of every view, and the AI's under other rules")
+    command = add("research", research, "test an idea written down in a file, once")
+    command.add_argument("file", type=Path)
     command = add("import", import_bars, "add third-party bars (CSV, UTC) to the training archive")
     command.add_argument("symbol")
     command.add_argument("timeframe", choices=sorted(TIMEFRAMES))

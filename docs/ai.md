@@ -61,6 +61,18 @@ chat, or place by hand, does not pass this gate: that decision is yours.
 `fxwright decisions` replays the recorded views with other pauses, with and without the gate, and shows
 the latest 30% apart. It asks no AI, so it says nothing about other prompts or models.
 
+## Does it know anything?
+
+A mind that waits leaves no trades to judge. So every agent also says at each look where it thinks the
+price goes first, one usual bar range up or down, and how sure it is. Nothing is ever traded on this,
+and it does not count for the gate above. Both ways are equally far, so guessing is right half of the
+time, and the answer is known within hours or days instead of weeks. Per agent and market, the next one starts when
+the last is decided.
+
+*Agents* shows it on every card: how often it was right, how sure it was, and whether that differs from
+guessing. Below 30 judged answers it says nothing. An agent that is right 60% of the time takes about
+150 answers to tell apart from luck, one that is right 55% of the time about 600.
+
 ## How far it may go
 
 | Permission | Demo | Real money |

@@ -1,0 +1,1 @@
+import{V as e,yo as t}from"./index-CaMdp9Fv.js";var n=t(),r=({side:t})=>n.jsx(`span`,{className:t>0?`text-up`:`text-down`,children:e(t)});export{r as t};

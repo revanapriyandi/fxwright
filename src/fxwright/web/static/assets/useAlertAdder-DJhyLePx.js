@@ -1,1 +1,0 @@
-import{Ki as e,Qi as t,bn as n,ho as r,vo as i}from"./index-DGtrvc9i.js";function a(){let a=i();return r({mutationFn:t=>e(`alerts`,t),onSuccess:e=>{a.setQueryData([`alerts`],e),n.success(t(`The alert is set`))},onError:e=>n.error(e.message)}).mutate}export{a as t};

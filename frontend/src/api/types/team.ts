@@ -45,6 +45,13 @@ export interface AgentRecord extends Member {
   mean_r: number | null;
   /** The sum of its results after every trade, in R. */
   curve: number[];
+  /** How often it knew where the price goes first. Guessing is right half of the time. */
+  leans: {
+    judged: number;
+    right: number;
+    named_on_average: number | null;
+    against_guessing: 'better' | 'worse' | 'unclear' | 'too few';
+  };
   last: {
     answer: { action?: string; reason?: string; findings?: unknown[] } | null;
     problem: string;

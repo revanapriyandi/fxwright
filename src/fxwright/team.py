@@ -6,6 +6,7 @@ could have been, and judged by the same prices and costs, whether they were carr
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 from fxwright.brain.chance import CAUTION, corrected, expected, running_cost, separate, trust
@@ -19,6 +20,9 @@ from fxwright.execution import Notify
 from fxwright.intent import record
 from fxwright.store import Store
 
+LEAN = "lean:"  # where an agent thinks the price goes first, before its key
+_LEAN_BARS = 24  # by then the price has nearly always moved by one usual bar
+_LEANS_NEEDED = 30
 HOLD_BARS = 120  # after so many bars a view is settled at the price of that moment
 STRATEGY_VIEW = "strategy:"  # what a strategy would have done, before its name
 KEPT = "kept"  # what became of a position that was closed early, had it been kept
@@ -29,6 +33,25 @@ _CAREFUL_TRADES, _CAREFUL_SHARE = 10, 0.5  # after it is back
 
 def voice_of(key: str) -> str:
     return f"agent:{key}"
+
+
+def leans(store: Store, key: str) -> dict[str, Any]:
+    """How often an agent knew where the price goes first. Guessing is right half of the time."""
+    rows = [v for v in store.views(LEAN + key) if v["r"] is not None and v["action"] != "wait"]
+    count, right = len(rows), sum(v["r"] > 0 for v in rows)
+    errors = (right - count / 2) / math.sqrt(count / 4) if count else 0.0
+    verdict = "unclear"
+    if count < _LEANS_NEEDED:
+        verdict = "too few"
+    elif abs(errors) >= 1.64:
+        verdict = "better" if errors > 0 else "worse"
+    named = [v["chance"] for v in rows if v["chance"]]
+    return {
+        "judged": count,
+        "right": right,
+        "named_on_average": round(sum(named) / len(named), 2) if named else None,
+        "against_guessing": verdict,
+    }
 
 
 class Team:
@@ -105,6 +128,9 @@ class Team:
             "part_of_a_claim_that_counts": round(self._trust(), 2),
         }
 
+    def leans(self) -> dict[str, Any]:
+        return leans(self._store, self._lead)
+
     # --- the others ---
     def second_opinions(self, answer: Answer) -> list[tuple[Opinion, bool]]:
         """What each of them means for the trade, and whether it counts."""
@@ -140,8 +166,23 @@ class Team:
         id = self._store.log_thought(now, answer.symbol, action, result, body)
         seconds = TIMEFRAMES.get(str(answer.known.get("bar_length")), 3600)
         if tick is not None:
+            self._write_leans(answer, tick, now, now + _LEAN_BARS * seconds)
             self._write_views(id, answer, tick, now, now + HOLD_BARS * seconds, held, result)
         return id
+
+    def _write_leans(self, answer: Answer, tick: Tick, now: float, expires: float) -> None:
+        """One at a time per agent and market: the next one starts when the last is decided."""
+        room = float(answer.known.get("usual_bar_range") or 0.0)
+        for one in answer.said:
+            told = one.answer if one.role != "research" and one.answer else {}
+            side = {"buy": 1, "sell": -1}.get(told.get("lean", "none"), 0)
+            agent = LEAN + one.key
+            if not side or room <= 0 or self._store.has_open_view(agent, answer.symbol):
+                continue
+            # From the price at which it would leave, so that both ways are equally far.
+            price = tick.bid if side > 0 else tick.ask
+            bet = Bet(side, price, price - side * room, price + side * room, now, expires)
+            self._store.log_view(0, agent, answer.symbol, told["lean"], bet, told["lean_chance"])
 
     def _write_views(
         self, id: int, answer: Answer, tick: Tick, now: float, expires: float,

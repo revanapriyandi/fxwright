@@ -7,7 +7,7 @@ from collections.abc import Callable
 
 from fxwright.brain.briefing import gather
 from fxwright.brain.core import Brain
-from fxwright.brain.experience import Bet, Opinion, is_failing, judge, outcome
+from fxwright.brain.experience import Bet, Opinion, is_failing, judge, outcome, touched
 from fxwright.brain.market_state import CONTEXT_BARS
 from fxwright.brain.mind import Answer, Mind
 from fxwright.brain.news_plan import fresh_release, supporters
@@ -120,6 +120,8 @@ class Engine:
         for answer in self._mind.answers() if self._mind else ():
             self._follow(answer, now)
         for market in self.config.markets:
+            if self.brain.needs_proof:
+                self._watch_views(market.symbol, now)
             self._consider(market, account, now)
         if self.duty:
             self.duty.tell(account, self._wake, self._looked)
@@ -272,6 +274,22 @@ class Engine:
             name = f"{STRATEGY_VIEW}{signal.strategy}"
             self.store.log_view(0, name, market.symbol, word, _bet(signal, market, tick, now))
 
+    def _watch_views(self, symbol: str, now: float) -> None:
+        """Views and opinions are decided the moment the price gets there, not a bar later."""
+        tick = self._quote(symbol, now, _QUOTE_AGE)
+        if tick is None:
+            return
+        for id, bet in self.store.open_views(symbol):
+            if (r := touched(bet, tick)) is not None:
+                self.store.settle_view(id, r, now)
+        is_new = False
+        for id, bet in self.store.open_opinions(symbol):
+            if (r := touched(bet, tick)) is not None:
+                self.store.settle_opinion(id, r)
+                is_new = True
+        if is_new:
+            self.refresh_voices()
+
     def _settle(self, market: MarketConfig, bars: Bars) -> None:
         """See how earlier opinions turned out, also about trades that were cancelled."""
         is_new = False
@@ -343,6 +361,7 @@ class Engine:
             "experience": {
                 "record": record(self.store),
                 "chances": self.team.chances(),
+                "leans": self.team.leans(),
                 "lessons": recall(self.store, symbol, STRATEGY),
             },
         }

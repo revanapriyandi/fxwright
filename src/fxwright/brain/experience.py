@@ -12,11 +12,12 @@ from typing import NamedTuple
 
 import numpy as np
 
-from fxwright.domain import Bars
+from fxwright.domain import Bars, Tick
 
 _FAILING_AFTER, _FAILING_T = 20, -1.5
 ENOUGH = 30  # doubted trades before a voice can lose its say
 _SURE = 1.0  # standard errors
+_EARLY = 0.1  # of a bar: a bet this soon after its start is judged by the whole bar
 
 
 def is_failing(r: list[float]) -> bool:
@@ -53,7 +54,10 @@ def outcome(bet: Bet, bars: Bars, bar_seconds: int) -> float | None:
     if distance <= 0:
         return 0.0
     reward = abs(bet.target - bet.price) / distance
-    for i in range(int(np.searchsorted(bars.time, bet.opened - bar_seconds + 1)), len(bars)):
+    first = int(np.searchsorted(bars.time, bet.opened - bar_seconds + 1))
+    if first < len(bars) and bet.opened - float(bars.time[first]) > bar_seconds * _EARLY:
+        first += 1  # most of this bar happened before the bet; `touched` watches the rest of it
+    for i in range(first, len(bars)):
         # Bars hold bid prices; a sell leaves at the ask.
         shift = 0.0 if bet.side > 0 else float(bars.spread[i])
         low, high = float(bars.low[i]) + shift, float(bars.high[i]) + shift
@@ -64,6 +68,19 @@ def outcome(bet: Bet, bars: Bars, bar_seconds: int) -> float | None:
             return reward
         if bars.time[i] + bar_seconds >= bet.expires:
             return bet.side * (float(bars.close[i]) + shift - bet.price) / distance
+    return None
+
+
+def touched(bet: Bet, tick: Tick) -> float | None:
+    """The result as soon as the price itself reaches the stop or the target."""
+    distance = abs(bet.price - bet.stop)
+    price = tick.bid if bet.side > 0 else tick.ask
+    if distance <= 0:
+        return 0.0
+    if bet.side * (price - bet.stop) <= 0:
+        return -1.0
+    if bet.side * (price - bet.target) >= 0:
+        return abs(bet.target - bet.price) / distance
     return None
 
 

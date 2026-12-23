@@ -255,6 +255,12 @@ class Store:
             for row in rows.fetchall()
         ]
 
+    def has_open_view(self, agent: str, symbol: str) -> bool:
+        row = self._db.execute(
+            "SELECT 1 FROM views WHERE agent=? AND symbol=? AND r IS NULL LIMIT 1", (agent, symbol)
+        ).fetchone()
+        return row is not None
+
     def settle_view(self, id: int, r: float, now: float) -> None:
         self._db.execute("UPDATE views SET r=?, settled=? WHERE id=?", (r, now, id))
 
