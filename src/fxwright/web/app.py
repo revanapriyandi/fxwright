@@ -30,11 +30,13 @@ from fxwright.playbook import Playbook
 from fxwright.risk import RiskGuard, size_position
 from fxwright.service import price_source
 from fxwright.store import Store
-from fxwright.web import cleanup, settings, views
+from fxwright.web import cleanup, lab, settings, views
 from fxwright.web.agent import Agent
 from fxwright.web.alerts import Alerts
 from fxwright.web.auth import PASSWORD, Sessions
 from fxwright.web.bot import Bot
+from fxwright.web.budget import Budgets
+from fxwright.web.costs import Costs
 from fxwright.web.feed import Feed
 from fxwright.web.inputs import number, problem
 from fxwright.web.insight import Insights
@@ -44,6 +46,7 @@ from fxwright.web.planner import plan
 from fxwright.web.process import is_locked, open_store
 from fxwright.web.reader import Reader
 from fxwright.web.screen import Screen
+from fxwright.web.strength import Strength
 from fxwright.web.team import TeamDesk
 from fxwright.web.trading import Trading
 
@@ -72,6 +75,9 @@ class App:
         self.alerts: Alerts = Alerts(
             self.feed, lambda: self.config().data_dir / "alerts.json", self._alerted
         )
+        self.budgets = Budgets(self.config, self.secret)
+        self.strength = Strength(self.feed)
+        self.costs = Costs(self.feed)
         self.agent: Agent = Agent(self)
         self.reader = Reader(self._headline, self.config, self.light_model)
         self.insights = Insights(self.light_model)
@@ -119,6 +125,7 @@ class App:
             return {"ok": False, "text": str(exc)}
         if self.path.exists():
             ai.health_of(self.config()).forgive(one.id)
+            self.budgets.forget()
         return {"ok": True, "text": text}
 
     def config(self) -> Config:
@@ -255,6 +262,10 @@ class App:
             "terminals": [asdict(terminal) for terminal in discover.find_terminals()],
         }
 
+    def show_terminal(self) -> dict[str, bool]:
+        self.screen.show_window(self.config().broker.terminal_path)
+        return {"ok": True}
+
     def settings(self) -> dict[str, Any]:
         try:
             config = self.config()
@@ -325,6 +336,10 @@ class App:
             self._ai(body)
         elif name == "verify":
             self._verify(body)
+        elif name == "research":  # without a rule, the AI writes an idea down
+            rule = body.get("rule")
+            again = ("--final", str(lab.file_of(self.config(), str(rule)))) if rule else ()
+            self.jobs.start("research", *again)
         elif name in ("doctor", "practice", "trial"):
             self.jobs.start(str(name))
         else:

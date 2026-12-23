@@ -11,17 +11,19 @@ from typing import Any, NamedTuple
 
 import numpy as np
 
+from fxwright.ai import called
 from fxwright.brain.chance import CAUTION, corrected, expected, running_cost, separate, trust
 from fxwright.brain.core import Brain
 from fxwright.brain.experience import Bet, Opinion, outcome, touched
 from fxwright.brain.graph import problems
-from fxwright.brain.mind import Answer, key_of
+from fxwright.brain.mind import Answer, Said, key_of
 from fxwright.config import Config
 from fxwright.domain import TIMEFRAMES, Bars, Position, Signal, SymbolSpec, Tick
 from fxwright.execution import Notify
 from fxwright.intent import record
 from fxwright.store import Store
 
+RESERVE = "@"  # between the key of an agent and the connection that stood in
 LEAN = "lean:"  # where an agent thinks the price goes first, before its key
 _LEAN_BARS = 24  # by then the price has nearly always moved by one usual bar
 _LEANS_NEEDED = 30
@@ -30,6 +32,8 @@ STRATEGY_VIEW = "strategy:"  # what a strategy would have done, before its name
 KEPT = "kept"  # what became of a position that was closed early, had it been kept
 _NOISE_BARS, _NOISE_MOVE = 2, 0.5  # the first bars, and this part of a usual one from the entry
 _BENCH = "bench"
+_OWNERS = "record_owners"  # which connection the plain record of an agent belongs to
+_SPEAKER = "decided_by"
 _BACK_AFTER = 20  # views that have to be good on the whole
 _CAREFUL_TRADES, _CAREFUL_SHARE = 10, 0.5  # after it is back
 
@@ -154,21 +158,59 @@ class Team:
         is_new = back and record(self._store, back)["trades"] < _CAREFUL_TRADES
         return _CAREFUL_SHARE if is_new else 1.0
 
-    def worth(self, chance: float, signal: Signal, spec: SymbolSpec) -> tuple[float, str]:
+    def record_of(self, one: Said) -> str:
+        """The key of the record that this answer goes into.
+
+        When another AI steps in, it is another mind: its answers must not change what is known
+        about the first one. Whoever answered first under a key owns the plain record.
+        """
+        if not one.by:
+            return one.key
+        owners: dict[str, str] = self._store.get(_OWNERS) or {}
+        if one.key not in owners:
+            owners[one.key] = one.first or one.by
+            self._store.set(_OWNERS, owners)
+        return one.key if owners[one.key] == one.by else f"{one.key}{RESERVE}{one.by}"
+
+    def lead_record(self, answer: Answer) -> str:
+        lead = next((one for one in answer.said if one.role == "decide"), None)
+        return self.record_of(lead) if lead else self._lead
+
+    def _tell_who_decides(self, answer: Answer, now: float) -> None:
+        lead = next((one for one in answer.said if one.role == "decide"), None)
+        if lead is None or not lead.by:
+            return
+        known = self._store.get(_SPEAKER)
+        if known == lead.by:
+            return
+        self._store.set(_SPEAKER, lead.by)
+        before = known or lead.first or lead.by
+        if before == lead.by:
+            return  # the first answer ever
+        what = f"{called(self._config, lead.by)} decides now instead of "
+        what += called(self._config, before)
+        is_back = lead.by == lead.first
+        did = "The first choice is back." if is_back else "It is asked for what matters only."
+        self._store.log_incident(now, "ai", "", what, did)
+        self._notify(f"{what}. {did}")
+
+    def worth(
+        self, chance: float, signal: Signal, spec: SymbolSpec, record: str = ""
+    ) -> tuple[float, str]:
         """What the trade earns on average in multiples of its risk, and how that was found."""
         if not chance or not signal.target_distance:
             return 0.0, "the AI named no target, or no chance to reach it"
         reward = signal.target_distance / signal.stop_distance
         cost = running_cost(signal, spec, self._config.costs)
-        likely = corrected(chance, reward, self._trust())
+        likely = corrected(chance, reward, self.trust_in(record or self._lead))
         value, needed = expected(likely, reward, cost), (1 + cost) / (1 + reward)
         return value, (
             f"expected result {value:+.2f}R: it names a chance of {chance:.0%}, its record makes "
             f"that {likely:.0%}, it takes {needed:.0%}"
         )
 
-    def _trust(self) -> float:
-        return trust(self._store.claims(self._lead), CAUTION[self._config.mode])
+    def trust_in(self, record: str) -> float:
+        return trust(self._store.claims(record), CAUTION[self._config.mode])
 
     def chances(self) -> dict[str, Any]:
         """For the AI itself: how the chances it named held up."""
@@ -179,7 +221,7 @@ class Team:
             "judged": len(judged),
             "named_on_average": round(sum(c.chance for c in judged) / len(judged), 2),
             "came_true": round(sum((c.r + 1) / (1 + c.reward) for c in judged) / len(judged), 2),
-            "part_of_a_claim_that_counts": round(self._trust(), 2),
+            "part_of_a_claim_that_counts": round(self.trust_in(self._lead), 2),
         }
 
     def leans(self) -> dict[str, Any]:
@@ -219,6 +261,7 @@ class Team:
         action = answer.verdict.action if answer.verdict else "none"
         id = self._store.log_thought(now, answer.symbol, action, result, body)
         seconds = TIMEFRAMES.get(str(answer.known.get("bar_length")), 3600)
+        self._tell_who_decides(answer, now)
         if tick is not None:
             self.write_leans(answer, tick, now)
             self._write_views(id, answer, tick, now, now + HOLD_BARS * seconds, held, result)
@@ -231,7 +274,7 @@ class Team:
         for one in answer.said:
             told = one.answer if one.role != "research" and one.answer else {}
             side = {"buy": 1, "sell": -1}.get(told.get("lean", "none"), 0)
-            agent = LEAN + one.key
+            agent = LEAN + self.record_of(one)
             if not side or room <= 0 or self._store.has_open_view(agent, answer.symbol):
                 continue
             # From the price at which it would leave, so that both ways are equally far.
@@ -261,7 +304,8 @@ class Team:
             bet = Bet(side, price, stop, target, now, expires)
             word = action if side and is_sound else "wait"
             self._store.log_view(
-                id, one.key, answer.symbol, word, bet, one.answer.get("chance", 0) if side else 0
+                *(id, self.record_of(one), answer.symbol, word, bet),
+                one.answer.get("chance", 0) if side else 0,
             )
 
 

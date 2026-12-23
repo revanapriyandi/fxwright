@@ -1,7 +1,9 @@
-"""The screen of MetaTrader 5 on a server, to log in there from the browser.
+"""MetaTrader 5 from inside the interface.
 
-Only on a machine without a screen of its own (deploy/docker), where nothing but the terminal runs.
-On the computer of the owner this stays off: a web page must never be able to use that one.
+On a server its screen is shown in the browser, and can be used from there. That works only on a
+machine without a screen of its own (deploy/docker), where nothing but the terminal runs. On the
+computer of the owner a web page must never be able to use the mouse, so there it can do no more
+than bring the window of the terminal to the front.
 """
 
 from __future__ import annotations
@@ -15,7 +17,7 @@ import time
 from typing import Any
 
 from fxwright.ai.elsewhere import is_needed
-from fxwright.brokers.mt5.discover import find_terminals
+from fxwright.brokers.mt5.discover import find_terminals, is_supported
 from fxwright.domain import FatalError
 from fxwright.web.inputs import number, problem
 
@@ -35,11 +37,13 @@ _KEYS = {
     "ArrowRight": 0x27,
     "ArrowDown": 0x28,
     "Delete": 0x2E,
+    **{f"F{n}": 0x6F + n for n in range(1, 13)},
 }
 _HELD = {"shift": 0x10, "ctrl": 0x11}
 _KEY_UP, _UNICODE = 0x2, 0x4
 _MOUSE = {("left", True): 0x2, ("left", False): 0x4, ("right", True): 0x8, ("right", False): 0x10}
 _WHEEL = 0x800
+_DOUBLE_CLICK = 1500  # milliseconds; two presses over a slow line come further apart than usual
 
 
 class _Key(ctypes.Structure):
@@ -70,6 +74,23 @@ class Screen:
             raise FatalError("This works only when FXWright runs on a server.")
         return ctypes.WinDLL("user32")  # type: ignore[attr-defined,unused-ignore]
 
+    def show_window(self, preferred: str | None) -> None:
+        """Bring MetaTrader 5 to the front, on the computer that runs FXWright.
+
+        Only a terminal that was found here is started. One that runs already opens no second time,
+        it shows its window.
+        """
+        if not is_supported():
+            raise FatalError("MetaTrader 5 can only be reached from Windows.")
+        found = find_terminals()
+        if not found:
+            raise FatalError("MetaTrader 5 is not installed here.")
+        wanted = (preferred or "").replace("/", "\\").lower()
+        path = next(
+            (t.path for t in found if t.path.replace("/", "\\").lower() == wanted), found[0].path
+        )
+        subprocess.Popen([path])  # noqa: S603 - a terminal that was found here
+
     def picture(self) -> bytes:
         self._need()
         from PIL import ImageGrab
@@ -85,6 +106,7 @@ class Screen:
         kind = body.get("kind")
         with self._guard:
             if kind == "open":
+                user.SetDoubleClickTime(_DOUBLE_CLICK)
                 self._open()
             elif kind == "text":
                 self._text(user, str(body.get("text", ""))[:_MOST_TEXT])

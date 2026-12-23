@@ -33,6 +33,7 @@ const JOBS: Record<string, string> = {
   learn: t('Training the model again'),
   backtest: t('Replaying history'),
   practice: t('Preparing the practice account'),
+  research: t('Testing an idea'),
 };
 
 const isRunning = ([, job]: [string, JobState]): boolean => job.running;

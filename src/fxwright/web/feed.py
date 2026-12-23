@@ -122,6 +122,9 @@ class Feed:
         flow = {"ping": now.pop("ping"), "read": (time.perf_counter() - started) * 1000}
         return now | {"flow": flow}
 
+    def names(self) -> list[str]:
+        return [row["name"] for row in self._all_markets()]
+
     def bars(self, symbol: str, timeframe: str, count: int) -> Bars:
         return self._use(lambda prices: prices.candles(symbol, timeframe, count))
 

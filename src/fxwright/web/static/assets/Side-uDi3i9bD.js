@@ -1,0 +1,1 @@
+import{V as e,yo as t}from"./index-2PVxTTSJ.js";var n=t(),r=({side:t})=>n.jsx(`span`,{className:t>0?`text-up`:`text-down`,children:e(t)});export{r as t};

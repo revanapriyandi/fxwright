@@ -251,7 +251,8 @@ class Engine:
         elif symbol in self._news and now - self._looked.get(symbol, 0) >= _SOONEST:
             why = "news"
         elif pause and now - self._looked.get(symbol, now) >= pause and not weekend_near(now):
-            why = "look"
+            # Routine is not worth the limit of a reserve, which may be the last one.
+            why = "" if self._mind.is_on_reserve else "look"
         if why:
             self._think(self._mind, market, bars, tick, account, now, why)
 
@@ -497,7 +498,8 @@ class Engine:
             return "no trade"
         share = verdict.share * self.team.share
         want = Intent(
-            answer.symbol, side, verdict.stop, verdict.target, share, verdict.reason, verdict.chance
+            *(answer.symbol, side, verdict.stop, verdict.target, share),
+            *(verdict.reason, verdict.chance, self.team.lead_record(answer)),
         )
         return self._open(want, market, bars, tick, reasons, may, self.team.second_opinions(answer))
 
@@ -526,7 +528,7 @@ class Engine:
             multiplier *= opinion.multiplier if counts else 1.0
         said = [*decision.opinions, *(opinion for opinion, _ in others)]
         self._remember(market, Decision(None, considered=signal, opinions=said), tick, now)
-        value, how = self.team.worth(want.chance, signal, spec)
+        value, how = self.team.worth(want.chance, signal, spec, want.record)
         reasons.append(how)
         if multiplier == 0 or value <= 0:
             return "no trade"

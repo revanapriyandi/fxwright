@@ -116,6 +116,12 @@ export function AgentCard({ agent, onEdit }: Props): ReactElement {
         </dl>
       )}
       {agent.role !== 'research' && <Leans leans={agent.leans} />}
+      {agent.reserves.map(({ name: other, leans }) => (
+        <div key={other} className="border-t pt-2">
+          <p className="font-medium">{t('Stands in: {name}', { name: other })}</p>
+          <Leans leans={leans} />
+        </div>
+      ))}
     </li>
   );
 }

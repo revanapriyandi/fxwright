@@ -62,3 +62,19 @@ The archive starts with whatever the broker provides and grows from there. To ad
 ```shell
 fxwright import EURUSD H1 eurusd.csv    # header: time,open,high,low,close,spread (UTC)
 ```
+
+## Tools
+
+| Panel | Answers |
+|---|---|
+| Ideas | What was tested, why it should work, and what became of it. The AI can propose the next one |
+| What luck can do | How often a series of trades reaches your loss limit, by luck alone |
+| Other rules | What the decisions of the AI would have made with other pauses, and what every proposal became |
+| Replay | The bot on old prices. Looks better than reality |
+| Costs | Spread, slippage, commission and nights, as a part of the risk, for each market |
+| Hours | When a market moves, and when the spread eats the move, in your own time |
+| Currencies | Which currencies rise and fall, and which of your markets are the same bet |
+| AI limits | What each AI has left, who answers now, and who steps in |
+| Position size, Check, Test order | By the same code as real orders |
+| Export | Trades, decisions and guesses as CSV |
+| Add prices | Older bars from a file |

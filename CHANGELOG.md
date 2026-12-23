@@ -49,6 +49,12 @@ forecaster, the evidence gate, global context, charts and unattended operation.
 - The calendar is kept week by week, with every forecast as it was before the release.
 - `fxwright decisions` shows what became of positions that the AI closed early.
 - Fixed: the first bar of a test was lost now and then to rounding, and the test counted twice.
+- Every AI shows what it has left, as far as its provider tells. When the first one is used up, the next
+  one steps in until exactly the moment it is back, is asked for what matters only, and keeps a record of
+  its own.
+- Fixed: Codex without credits was asked again every two minutes instead of when its limit starts again.
+- Tools: tested ideas, costs, busy hours, currencies, what luck can do, other rules, AI limits, export.
+- MetaTrader 5 in the menu: the terminal of a server, live in the browser, or the window on this computer.
 - One currency never carries more risk than a single trade may take.
 - A rule whose every setting lost money stays out, and `session_breakout` says that it cannot work on
   H4 bars or longer, where it never traded.

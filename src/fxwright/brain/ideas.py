@@ -17,7 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from fxwright.ai import Model
 from fxwright.brain.hypothesis import Hypothesis, Notebook
-from fxwright.domain import TIMEFRAMES, FatalError
+from fxwright.domain import FatalError
 from fxwright.files import write
 
 _YEARS, _FINAL_DAYS = 8, 180  # the latest days stay unseen, for one final look
@@ -53,8 +53,10 @@ times its spread.
 class Proposal(BaseModel):
     name: str = Field(description="At most ten words")
     why: str
-    symbols: list[str] = Field(description="From `markets`, only those the reason applies to")
-    timeframe: Literal["M15", "M30", "H1", "H4", "D1"] | str
+    timeframe: str = Field(description="One of the bar lengths in `markets`")
+    symbols: list[str] = Field(
+        description="From the `markets` of this bar length, only those the reason applies to"
+    )
     bars: int
     move: float
     direction: int
@@ -93,18 +95,25 @@ def _tested(notebook: Notebook) -> list[dict[str, object]]:
 
 
 def suggest(
-    model: Model, folder: Path, offered: list[str], notebook: Notebook, today: date
+    model: Model,
+    folder: Path,
+    offered: dict[str, list[str]],
+    notebook: Notebook,
+    today: date,
+    language: str = "English",
 ) -> Path:
-    """Returns the file with the idea, ready for `fxwright research`."""
-    told = {"markets": offered[:60], "timeframes": list(TIMEFRAMES), "tested": _tested(notebook)}
-    found = model.fill(_SYSTEM, json.dumps(told, ensure_ascii=False), Proposal)
+    """Returns the file with the idea. `offered` holds the markets by bar length."""
+    told = {"markets": offered, "tested": _tested(notebook)}
+    system = f"{_SYSTEM} Write `name` and `why` in {language}."
+    found = model.fill(system, json.dumps(told, ensure_ascii=False), Proposal)
     if found is None:
         raise FatalError("The AI declined to propose an idea.")
     until = today - timedelta(_FINAL_DAYS)
     try:
         limits = _Limits.model_validate(found.model_dump())
-        if unknown := set(found.symbols) - set(offered):
-            raise ValueError(f"this broker has no {', '.join(sorted(unknown))}")
+        if unknown := set(found.symbols) - set(offered.get(found.timeframe, ())):
+            names = ", ".join(sorted(unknown))
+            raise ValueError(f"there are no {found.timeframe} prices of {names}")
         idea = Hypothesis(
             name=found.name[:80],
             why=found.why,

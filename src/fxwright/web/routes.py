@@ -10,8 +10,9 @@ from typing import Any
 from fxwright import live
 from fxwright.domain import FatalError
 from fxwright.indicators import INDICATORS
-from fxwright.web import settings, team, views
+from fxwright.web import lab, settings, team, views
 from fxwright.web.app import App
+from fxwright.web.export import export
 from fxwright.web.feed import MOST_MARKETS
 from fxwright.web.inputs import json_object, number, problem
 from fxwright.web.pick import pick
@@ -130,6 +131,15 @@ GET: dict[str, Route] = {
     "/api/market": _market,
     "/api/decisions": _decisions,
     "/api/ai/health": lambda r: r.app.ai_health(),
+    "/api/ai/quota": lambda r: r.app.budgets.all(),
+    "/api/research": lambda r: lab.research(r.app.config()),
+    "/api/what-if": lambda r: r.app.with_store(lab.what_if),
+    "/api/strength": lambda r: r.app.strength.now(r.app.config()),
+    "/api/costs": lambda r: r.app.costs.table(r.app.config()),
+    "/api/hours": lambda r: r.app.costs.hours(r.query.get("symbol", "")),
+    "/api/export": lambda r: r.app.with_store(
+        lambda config, store: export(config, store, r.query.get("what", ""))
+    ),
     "/api/experience": lambda r: r.app.with_store(views.experience),
     "/api/models": lambda r: r.app.with_store(views.models),
     "/api/trades": lambda r: r.app.with_store(lambda _, store: views.trades(store)),
@@ -159,6 +169,7 @@ POST: dict[str, Route] = {
     "/api/team/say": lambda r: r.app.team.say(r.body),
     "/api/team/measure": lambda r: r.app.team.measure(r.body),
     "/api/screen": lambda r: r.app.screen.act(r.body),
+    "/api/terminal": lambda r: r.app.show_terminal(),
     "/api/ai/check": lambda r: r.app.check_ai(r.body),
     "/api/insight": lambda r: r.app.insights.ask(r.body),
     "/api/jev": lambda r: r.app.check_jev(r.body),

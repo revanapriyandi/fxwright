@@ -9,6 +9,7 @@ import { AiLogo } from './AiLogo';
 import { ConnectionPanel } from './ConnectionPanel';
 import { accountsOf, idOf, isReady, nameOf, useConnections } from './connections';
 import { ProviderGrid } from './ProviderGrid';
+import { ReserveOffer } from './ReserveOffer';
 
 interface LineProps {
   connection: AiConnection;
@@ -76,50 +77,53 @@ export function AiBoard({ draft, settings, health }: Props): ReactElement {
   const one = connections[active];
   const provider = list.providerOf(one.provider);
   return (
-    <div className="grid items-start gap-4 lg:grid-cols-[17rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
-      <ol aria-label={t('Connected AIs')} className="grid gap-1">
-        {connections.map((connection, i) => {
-          const its = list.providerOf(connection.provider);
-          return (
-            <Line
-              key={`${connection.provider}-${connection.account}-${i}`}
-              connection={connection}
-              provider={its}
-              rank={i + 1}
-              isActive={i === active}
-              isDone={isReady(connection, its, draft) && Boolean(connection.model)}
-              onPick={() => setPicked(i)}
-            />
-          );
-        })}
-      </ol>
-      <div className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">
-        <ConnectionPanel
-          // Another account asks for a sign-in of its own; another model does not.
-          key={`${one.provider}-${one.account}-${active}`}
-          draft={draft}
-          provider={provider}
-          connection={one}
-          accounts={accountsOf(provider, connections)}
-          isFirst={active === 0}
-          isLast={active === connections.length - 1}
-          health={health?.[idOf(one)]}
-          onChange={(update) => list.change(active, update)}
-          onMove={(step) => {
-            list.move(active, step);
-            setPicked(active + step);
-          }}
-          onRemove={() => {
-            list.remove(active);
-            setPicked(Math.max(active - 1, 0));
-          }}
-        />
-      </div>
-      <div className="grid min-w-0 gap-2 border-t pt-3">
-        <h2 className="px-2 text-sm font-medium text-muted-foreground">
-          {t('Add another one')}
-        </h2>
-        <ProviderGrid all={settings.ai} onPick={add} isSmall />
+    <div className="grid gap-4">
+      <ReserveOffer connections={connections} all={settings.ai} onAdd={add} />
+      <div className="grid items-start gap-4 lg:grid-cols-[17rem_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
+        <ol aria-label={t('Connected AIs')} className="grid gap-1">
+          {connections.map((connection, i) => {
+            const its = list.providerOf(connection.provider);
+            return (
+              <Line
+                key={`${connection.provider}-${connection.account}-${i}`}
+                connection={connection}
+                provider={its}
+                rank={i + 1}
+                isActive={i === active}
+                isDone={isReady(connection, its, draft) && Boolean(connection.model)}
+                onPick={() => setPicked(i)}
+              />
+            );
+          })}
+        </ol>
+        <div className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+          <ConnectionPanel
+            // Another account asks for a sign-in of its own; another model does not.
+            key={`${one.provider}-${one.account}-${active}`}
+            draft={draft}
+            provider={provider}
+            connection={one}
+            accounts={accountsOf(provider, connections)}
+            isFirst={active === 0}
+            isLast={active === connections.length - 1}
+            health={health?.[idOf(one)]}
+            onChange={(update) => list.change(active, update)}
+            onMove={(step) => {
+              list.move(active, step);
+              setPicked(active + step);
+            }}
+            onRemove={() => {
+              list.remove(active);
+              setPicked(Math.max(active - 1, 0));
+            }}
+          />
+        </div>
+        <div className="grid min-w-0 gap-2 border-t pt-3">
+          <h2 className="px-2 text-sm font-medium text-muted-foreground">
+            {t('Add another one')}
+          </h2>
+          <ProviderGrid all={settings.ai} onPick={add} isSmall />
+        </div>
       </div>
     </div>
   );

@@ -11,6 +11,7 @@ import { CONNECTIONS } from './connections';
 import { CONNECT } from './connect';
 import { DESK } from './desk';
 import { FIELDS } from './fields';
+import { LAB } from './lab';
 import { LEANS } from './leans';
 import { MARKET } from './market';
 import { MONEY } from './money';
@@ -35,6 +36,7 @@ export const ID: Partial<Record<string, string>> = {
   ...AGENTS,
   ...ROOM,
   ...LEANS,
+  ...LAB,
   ...DATA,
   ...PLAN,
   ...PLAYBOOK,

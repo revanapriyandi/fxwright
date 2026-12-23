@@ -103,12 +103,19 @@ class Router:
     def __init__(
         self, candidates: Sequence[Candidate], health: Health, task: Task, timeout: float = 180
     ) -> None:
-        self._all, self._health, self._task, self._timeout = candidates, health, task, timeout
+        wants_light = task == "light"
+        self._all = sorted(candidates, key=lambda one: one.light != wants_light)
+        self._health, self._timeout = health, timeout
+        self.first_choice = self._all[0].id if self._all else ""
+        self.answered_by = ""
+
+    @property
+    def is_on_reserve(self) -> bool:
+        """The first choice rests, so another one answers, or nobody."""
+        return bool(self._all) and self._health.rests(self.first_choice)
 
     def _order(self) -> list[Candidate]:
-        wants_light = self._task == "light"
-        order = sorted(self._all, key=lambda one: one.light != wants_light)
-        return [one for one in order if not self._health.rests(one.id)]
+        return [one for one in self._all if not self._health.rests(one.id)]
 
     def _ask(self, work: Callable[[Model], A]) -> A:
         if not self._all:
@@ -128,6 +135,7 @@ class Router:
                 self._health.failed(one.id, last)
                 continue
             self._health.answered(one.id, time.monotonic() - started)
+            self.answered_by = one.id
             return answer
         if last and len(self._all) == 1:
             raise last

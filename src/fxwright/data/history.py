@@ -54,6 +54,18 @@ class History:
         table = np.array(rows, dtype=float).reshape(len(rows), 6)
         return Bars(table[:, 0].astype(np.int64), *(table[:, i].copy() for i in range(1, 6)))
 
+    def known(self, least: int) -> dict[str, list[str]]:
+        """The markets with at least so many bars in the archive, by bar length."""
+        rows = self._db.execute(
+            "SELECT timeframe, symbol FROM bars WHERE source=? GROUP BY 1, 2 HAVING COUNT(*)>=? "
+            "ORDER BY 1, 2",
+            (self._source, least),
+        )
+        found: dict[str, list[str]] = {}
+        for timeframe, symbol in rows:
+            found.setdefault(timeframe, []).append(symbol)
+        return found
+
     def update(self, broker: Broker, symbol: str, timeframe: str, years: float) -> Market:
         """Backfill `years` on first use, afterwards only fetch what is new."""
         now, seconds = broker.now(), TIMEFRAMES[timeframe]

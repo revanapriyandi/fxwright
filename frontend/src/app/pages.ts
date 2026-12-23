@@ -6,6 +6,7 @@ import {
   FlaskConical,
   LayoutDashboard,
   type LucideIcon,
+  MonitorPlay,
   Settings,
   Wrench,
 } from 'lucide-react';
@@ -33,6 +34,12 @@ export const PAGES: PageEntry[] = [
     Icon: CandlestickChart,
     name: t('Terminal'),
     Page: lazy(() => import('@/features/terminal/TerminalPage')),
+  },
+  {
+    path: 'mt5',
+    Icon: MonitorPlay,
+    name: 'MetaTrader 5',
+    Page: lazy(() => import('@/features/mt5/Mt5Page')),
   },
   {
     path: 'performance',

@@ -37,6 +37,11 @@ export const FIXED: Partial<Record<string, string>> = {
   'a stop may only move closer to the price, never further away':
     'stop hanya boleh digeser mendekati harga, tidak menjauh',
   'the answer came too late': 'jawabannya terlambat',
+  'The first choice is back.': 'Pilihan pertama sudah kembali.',
+  'It is asked for what matters only.': 'Ia hanya ditanya untuk hal penting.',
+  'The AI declined to propose an idea.': 'AI menolak mengusulkan ide.',
+  'Codex does not tell how much is left. Sign in to it again.':
+    'Codex tidak memberi tahu sisanya. Masuk lagi ke Codex.',
   'waits for your yes': 'menunggu persetujuan Anda',
   'it may only look': 'AI hanya boleh melihat',
   // Decisions

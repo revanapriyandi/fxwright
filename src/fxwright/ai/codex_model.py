@@ -11,15 +11,18 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 from typing import Any
 
 from fxwright.ai.elsewhere import Elsewhere, is_needed
-from fxwright.ai.model import Problem
-from fxwright.ai.program import NO_WINDOW, ProgramModel, as_object, clean_env
+from fxwright.ai.model import Problem, Quota, Window, until_back
+from fxwright.ai.program import NO_WINDOW, ProgramModel, as_object, clean_env, converse
 from fxwright.domain import FatalError
 
 _SIGN_IN = 300.0
+_MARGIN = 30.0  # clocks differ
+_USED_UP = ("usage limit", "rate limit", "quota", "429", "out of credits", "credit limit")
 _ANSI = re.compile(r"\x1b\[[0-9;]*m")
 _CODE = re.compile(r"[A-Z0-9]{4}-[A-Z0-9]{4,6}")
 _OFF = ("shell_tool", "apps", "plugins", "memories", "shell_snapshot", "skill_search", "sleep_tool")
@@ -109,6 +112,61 @@ def models(home: Path | None = None, refresh: bool = False) -> list[dict[str, An
         return models(home) if refresh else []
 
 
+_ASK_QUOTA: list[dict[str, Any]] = [
+    {
+        "id": 1,
+        "method": "initialize",
+        "params": {"clientInfo": {"name": "fxwright", "title": "FXWright", "version": "1"}},
+    },
+    {"method": "initialized"},
+    {"id": 2, "method": "account/rateLimits/read"},
+]
+
+
+def quota(home: Path | None = None) -> Quota:
+    """What the plan has left, as Codex shows it to its own user. No model is asked."""
+    found = program()
+    if found is None:
+        raise Problem("Install Codex and sign in to it first.", "access")
+    told = converse(
+        [found, "app-server"], _ASK_QUOTA, lambda one: one.get("id") == 2, _env(home), 20
+    )
+    result = (told or {}).get("result")
+    if not isinstance(result, dict):
+        raise Problem("Codex does not tell how much is left. Sign in to it again.", "access")
+    limits = result.get("rateLimits") or {}
+    windows = tuple(
+        Window(
+            int(one.get("windowDurationMins") or 0),
+            float(one["usedPercent"]),
+            float(one.get("resetsAt") or 0),
+        )
+        for one in (limits.get("primary"), limits.get("secondary"))
+        if one
+    )
+    credits = limits.get("credits") or {}
+    balance = credits.get("balance")
+    is_used_up = result.get("ordinaryUsageAllowed") is False and not credits.get("hasCredits")
+    return Quota(
+        plan=str(limits.get("planType") or ""),
+        windows=windows,
+        left=float(balance) if balance else None,
+        currency="credits" if balance else "",
+        is_used_up=is_used_up or bool(limits.get("rateLimitReachedType")),
+        back=until_back(windows),
+    )
+
+
+def _limit(home: Path | None) -> Problem:
+    """It rests exactly until Codex is back, instead of a guess."""
+    try:
+        back = quota(home).back
+    except (Problem, ValueError, KeyError, TypeError, OSError):
+        back = 0
+    wait = max(back - time.time(), 0) + _MARGIN if back else None
+    return Problem("The limit of Codex is used up.", "limit", wait)
+
+
 class CodexModel(ProgramModel):
     _name = "Codex"
 
@@ -152,16 +210,16 @@ class CodexModel(ProgramModel):
             except subprocess.TimeoutExpired as exc:
                 raise Problem("Codex did not answer in time.") from exc
             if done.returncode or not answer.exists():
-                raise _problem(done.stderr.decode("utf-8", "replace"))
+                raise _problem(done.stderr.decode("utf-8", "replace"), self._home)
             return as_object(answer.read_text(encoding="utf-8")) or {}
 
 
-def _problem(errors: str) -> Problem:
+def _problem(errors: str, home: Path | None = None) -> Problem:
     """Codex explains itself in words only."""
     lines = errors.strip().splitlines()
     text = lines[-1][:300] if lines else ""
-    if any(word in errors.lower() for word in ("usage limit", "rate limit", "quota", "429")):
-        return Problem("The limit of Codex is used up.", "limit")
+    if any(word in errors.lower() for word in _USED_UP):
+        return _limit(home)
     if any(word in errors.lower() for word in ("401", "unauthorized", "log in", "login")):
         return Problem("Sign in to Codex again.", "access")
     return Problem(f"Codex failed. {text}".strip())

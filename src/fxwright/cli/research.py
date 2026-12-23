@@ -21,7 +21,7 @@ from fxwright.brain.ideas import suggest
 from fxwright.brain.learning import learn_all
 from fxwright.brain.mind import key_of
 from fxwright.brokers import create_broker
-from fxwright.brokers.base import names_at
+from fxwright.brokers.base import Broker, names_at
 from fxwright.charts import learning_chart
 from fxwright.cli.common import (
     Add,
@@ -31,8 +31,10 @@ from fxwright.cli.common import (
     open_store,
     print_models,
 )
-from fxwright.config import load_config
+from fxwright.config import Config, load_config
+from fxwright.data.history import History
 from fxwright.domain import TIMEFRAMES, FatalError
+from fxwright.memory import Memory
 from fxwright.service import (
     Learner,
     SingleInstance,
@@ -41,8 +43,10 @@ from fxwright.service import (
     save_models,
 )
 from fxwright.team import KEPT, LEAN, early_closes, leans
+from fxwright.web.process import is_locked
 
 _FEW = 30
+_ENOUGH_BARS = 2_000
 
 
 def learn(args: argparse.Namespace) -> int:
@@ -132,19 +136,38 @@ def research(args: argparse.Namespace) -> int:
                 raise FatalError("Name the file of the idea.")
             wait = config.brain.llm.timeout_seconds
             model = route(config, os.environ.get, "trade", wait)
-            offered = names_at(broker.symbols(), config.brain.learning.learn_from, set())
-            file = suggest(model, config.data_dir / "ideas", offered, notebook, today)
-            print(f"The AI wrote down {file}:\n\n{file.read_text(encoding='utf-8')}")
+            offered = _offered(config, broker, history)
+            language = Memory(config.data_dir).language()
+            file = suggest(model, config.data_dir / "ideas", offered, notebook, today, language)
+            if not args.json:
+                print(f"The AI wrote down {file}:\n\n{file.read_text(encoding='utf-8')}")
         idea = hypothesis.load(file)
         years = hypothesis.years_since(hypothesis.start(idea), now)
         data = {s: history.update(broker, s, idea.timeframe, years) for s in idea.symbols}
     finally:
         broker.close()
     if args.final:
-        print(_final(final_look(idea, data, config, notebook, today, now)))
+        row = final_look(idea, data, config, notebook, today, now)
     else:
-        print(_verdict(hypothesis.examine(idea, data, config, notebook, now)))
+        row = hypothesis.examine(idea, data, config, notebook, now)
+    print(json.dumps(row) if args.json else _final(row) if args.final else _verdict(row))
     return 0
+
+
+def _offered(config: Config, broker: Broker, history: History) -> dict[str, list[str]]:
+    """What the AI may choose from, by bar length.
+
+    Years of new prices keep the terminal busy, and the bot shares it. So while the bot runs, only
+    markets count that are in the archive already.
+    """
+    if config.broker.type == "practice":
+        first = config.markets[0].timeframe  # the same for all of them there
+        return {first: [market.symbol for market in config.markets]}
+    known = history.known(_ENOUGH_BARS)
+    if known and is_locked(config):
+        return known
+    names = names_at(broker.symbols(), config.brain.learning.learn_from, set())
+    return {timeframe: names for timeframe in ("H1", "H4", "D1")}
 
 
 def _final(row: dict[str, Any]) -> str:
@@ -212,6 +235,7 @@ def register(add: Add) -> None:
     command.add_argument("file", type=Path, nargs="?", help=text)
     text = "one last look at an idea that passed, on the days after its test"
     command.add_argument("--final", action="store_true", help=text)
+    command.add_argument("--json", action="store_true")
     command = add("import", import_bars, "add third-party bars (CSV, UTC) to the training archive")
     command.add_argument("symbol")
     command.add_argument("timeframe", choices=sorted(TIMEFRAMES))

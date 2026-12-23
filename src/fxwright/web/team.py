@@ -24,7 +24,7 @@ from fxwright.memory import Memory
 from fxwright.playbook import Playbook
 from fxwright.risk import RiskGuard
 from fxwright.store import Store
-from fxwright.team import KEPT, leans, voice_of
+from fxwright.team import KEPT, LEAN, RESERVE, leans, voice_of
 from fxwright.web.inputs import number, problem
 
 if TYPE_CHECKING:
@@ -59,6 +59,16 @@ def _standing(member: TeamMember, key: str, store: Store) -> dict[str, Any]:
     }
 
 
+def _reserves(config: Config, store: Store, key: str) -> list[dict[str, Any]]:
+    """Other AIs that stood in for this agent, each with a record of its own."""
+    start = f"{LEAN}{key}{RESERVE}"
+    found = [voter.removeprefix(start) for voter in store.voters() if voter.startswith(start)]
+    return [
+        {"name": ai.called(config, id), "leans": leans(store, f"{key}{RESERVE}{id}")}
+        for id in found
+    ]
+
+
 def overview(config: Config, store: Store) -> dict[str, Any]:
     latest = [store.thought(row["id"]) for row in store.thoughts(30)]
     said = [one for thought in latest if thought for one in thought["body"]["said"]]
@@ -81,6 +91,7 @@ def overview(config: Config, store: Store) -> dict[str, Any]:
                 "mean_r": _mean(trades),
                 "curve": list(accumulate(trades)),
                 "leans": leans(store, key),
+                "reserves": _reserves(config, store, key),
                 "last": next((one for one in said if one["key"] == key), None),
                 "standing": _standing(member, key, store),
                 "against_lead": paired(

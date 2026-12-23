@@ -8,9 +8,12 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 import sys
+import threading
 import uuid
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from typing import Any, TypeVar
 
 from pydantic import BaseModel, ValidationError
@@ -47,6 +50,41 @@ _ANSWER = {
     "required": ["text", "calls"],
     "additionalProperties": False,
 }
+
+
+def converse(
+    command: list[str],
+    messages: list[dict[str, Any]],
+    is_answer: Callable[[dict[str, Any]], bool],
+    env: dict[str, str],
+    timeout: float,
+) -> dict[str, Any] | None:
+    """Talk to a program in lines of JSON until the answer is there. None when it never comes."""
+    with subprocess.Popen(  # noqa: S603 - fixed arguments
+        command,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        env=env or None,
+        creationflags=NO_WINDOW,
+    ) as process:
+        assert process.stdin is not None  # noqa: S101 - asked for above
+        assert process.stdout is not None  # noqa: S101
+        limit = threading.Timer(timeout, process.kill)
+        limit.start()
+        try:
+            process.stdin.write(b"".join(json.dumps(one).encode() + b"\n" for one in messages))
+            process.stdin.flush()
+            for line in process.stdout:
+                found = as_object(line)
+                if found and is_answer(found):
+                    return found
+        except OSError:
+            return None  # it has ended already
+        finally:
+            limit.cancel()
+            process.kill()
+    return None
 
 
 class ProgramModel(ABC):

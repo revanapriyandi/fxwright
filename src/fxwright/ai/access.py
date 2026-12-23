@@ -82,6 +82,12 @@ def health_of(config: Config) -> Health:
     return Health(config.data_dir / "ai-health.json")
 
 
+def called(config: Config, id: str) -> str:
+    """A connection in words, such as Codex gpt-6."""
+    one = next((way for way in config.ai.connections if way.id == id), None)
+    return f"{PROVIDERS[one.provider].name} {one.model}" if one else id
+
+
 def preferring(config: Config, id: str) -> Config:
     """The same settings with one connection first. The others stay behind it as a reserve."""
     ways = config.ai.connections

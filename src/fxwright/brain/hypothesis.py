@@ -130,6 +130,7 @@ def examine(
     row = {
         "time": now,
         "name": idea.name,
+        "why": idea.why,
         "what": {"strategy": idea.strategy, **idea.params, "symbols": idea.symbols},
         **key,
         "attempt": len(earlier) + 1,

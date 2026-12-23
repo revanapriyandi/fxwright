@@ -124,6 +124,21 @@ OpenAI's format takes one entry in `ai/providers.py`. Codex and Claude Code are 
 their tools, plugins and memories are switched off, they start in an empty folder, and they never see
 our keys.
 
+**What is left** stands in *Tools > AI limits* and beside each connection. Codex and Claude Code tell the
+used part of their five hours and their week, OpenRouter and DeepSeek the money. No model is asked for
+that. The other providers do not tell it to a program, and the page says so.
+
+A used up AI rests exactly until its provider says it is back. Until then:
+
+- the reserve is asked for what matters: a closed bar, a price the AI named, a jump, news, or you. The
+  routine looks in between wait, so that the reserve is not used up as well
+- it keeps a record of its own. What it guesses right or wrong says nothing about the first one, and its
+  chances are corrected by its own past
+- the change is written down under *Agents > Unexpected*, and so is the return
+
+With one connection nobody takes over, and nothing opens until it is back. The page offers another account
+that is signed in on this computer already.
+
 For Claude, a saved key wins over Claude Code. Claude Code uses up the limit of your own plan, and you
 sign in to it yourself with `claude auth login`: FXWright starts the program unchanged and never takes
 or passes on that sign-in, because

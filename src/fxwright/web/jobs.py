@@ -31,6 +31,7 @@ _KINDS = {
     "add": Kind((), False, 600),
     "ai": Kind((), False, 900),
     "learn": Kind((), False, 3600),
+    "research": Kind(("--json",), True, 900),
     "backtest": Kind(("--json",), True, 3600),
     "practice": Kind((), False, 3600),
 }

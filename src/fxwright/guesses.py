@@ -80,6 +80,6 @@ class Guesses:
         settle_by_price(self._store, symbol, tick, now)
         is_free = not self._mind.is_busy and not self._mind.is_guessing
         is_due = now >= self._ask_after.get(symbol, 0) and not self._store.open_views(symbol)
-        if is_free and is_due:
+        if is_free and is_due and not self._mind.is_on_reserve:
             self._ask_after[symbol] = now + _AGAIN
             self._mind.guess(symbol, self._facts(market, bars, tick, account, now))

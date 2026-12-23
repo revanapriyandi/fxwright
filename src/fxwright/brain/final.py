@@ -49,6 +49,7 @@ def final_look(
     row = {
         "time": now,
         "name": idea.name,
+        "why": idea.why,
         "rule": idea.rule,
         "data": of_prices(data),
         "is_final": True,

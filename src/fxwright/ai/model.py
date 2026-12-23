@@ -55,6 +55,28 @@ class Results(NamedTuple):
 Turn = User | Said | Results
 
 
+class Window(NamedTuple):
+    """A limit that fills up and starts again."""
+
+    minutes: int  # its length: 300 for five hours, 10080 for a week
+    used: float  # percent
+    resets: float = 0  # when it starts again; 0: nobody tells
+
+
+class Quota(NamedTuple):
+    plan: str = ""
+    windows: tuple[Window, ...] = ()
+    left: float | None = None  # money or credits
+    currency: str = ""
+    is_used_up: bool = False
+    back: float = 0  # when it can answer again; 0: nobody tells
+
+
+def until_back(windows: tuple[Window, ...]) -> float:
+    """When every full window has started again."""
+    return max((w.resets for w in windows if w.used >= 100), default=0)
+
+
 class Problem(FatalError):
     """The AI did not answer. `kind` tells the router how long to leave it alone."""
 

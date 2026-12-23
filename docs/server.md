@@ -25,6 +25,16 @@ ssh -L 8790:127.0.0.1:8787 you@server      # then http://127.0.0.1:8790
 
 The last step of the setup checks account, AI, markets and news, and can be repeated at any time.
 
+## MetaTrader 5 in the browser
+
+*MetaTrader 5* in the menu shows the terminal of the server, live. It starts by only looking, because SELL
+and BUY are one press away. *Take control* passes on mouse and keys as they are; buttons stand in for the
+keys a browser keeps for itself, such as F9. What you trade there counts in all limits, and the agents
+notice it.
+
+This exists only on a machine without a screen of its own. On your own computer the same page brings the
+window of MetaTrader 5 to the front, because a web page must never be able to use your mouse.
+
 ## With a domain
 
 Either a tunnel points to `127.0.0.1:8787`, or the server answers itself:

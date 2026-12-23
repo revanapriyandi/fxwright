@@ -164,6 +164,8 @@ class Said(NamedTuple):
     answer: dict[str, Any] | None
     problem: str
     seconds: float
+    by: str = ""  # the connection that answered
+    first: str = ""  # the one that usually does
 
 
 class Answer(NamedTuple):
@@ -263,6 +265,12 @@ class Mind:
     def is_busy(self) -> bool:
         return bool(self._thinking)
 
+    @property
+    def is_on_reserve(self) -> bool:
+        """The AI that usually decides rests. What is left of the others is for what matters."""
+        lead = next((m for m in self.members if m.role == "decide"), None)
+        return bool(lead and getattr(self._connect(lead), "is_on_reserve", False))
+
     def ask(self, symbol: str, facts: dict[str, Any], why: str = "") -> None:
         """Returns at once. The answer arrives in `answers`."""
         self._thinking.add(symbol)
@@ -348,8 +356,10 @@ class Mind:
         self, member: TeamMember, use: Callable[[Model], BaseModel | None]
     ) -> tuple[Said, BaseModel | None]:
         started, answer, problem = time.monotonic(), None, ""
+        model: Any = None
         try:
-            answer = use(self._connect(member))
+            model = self._connect(member)
+            answer = use(model)
             if answer is None:
                 problem = "the AI declined to answer"
         except FatalError as exc:
@@ -359,8 +369,9 @@ class Mind:
             problem = type(exc).__name__
         told = answer.model_dump() if answer else None
         seconds = round(time.monotonic() - started, 1)
-        said = Said(member.id, key_of(member), member.name, member.role, told, problem, seconds)
-        return said, answer
+        by, first = (str(getattr(model, k, "")) for k in ("answered_by", "first_choice"))
+        who = (member.id, key_of(member), member.name, member.role)
+        return Said(*who, told, problem, seconds, by, first), answer
 
     def _tell(self, symbol: str, said: Said) -> None:
         """One line for the owner, in the words of the agent."""

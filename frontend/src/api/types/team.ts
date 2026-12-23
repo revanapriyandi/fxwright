@@ -54,6 +54,8 @@ export interface AgentRecord extends Member {
     named_on_average: number | null;
     against_guessing: 'better' | 'worse' | 'unclear' | 'too few';
   };
+  /** Other AIs that stood in while this one had no limit left, each judged by itself. */
+  reserves: { name: string; leans: AgentRecord['leans'] }[];
   last: {
     answer: { action?: string; reason?: string; findings?: unknown[] } | null;
     problem: string;

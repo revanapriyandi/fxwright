@@ -1,0 +1,1 @@
+import{t as e}from"./outcomes-DMDWNKV5.js";import{Bn as t,yo as n}from"./index-2PVxTTSJ.js";var r=n();function i({value:n}){let[i,a]=e[n]??[`off`,n];return r.jsx(t,{tone:i,text:a})}export{i as t};

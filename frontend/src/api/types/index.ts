@@ -8,3 +8,4 @@ export type * from './trading';
 export * from './article';
 export type * from './ai';
 export type * from './setup';
+export type * from './lab';

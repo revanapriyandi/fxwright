@@ -3,6 +3,7 @@ import { PlugZap } from 'lucide-react';
 import { type ReactElement, useEffect, useState } from 'react';
 
 import { checkConnection } from '@/api/ai';
+import { useAiBudgets } from '@/api/lab';
 import type { AiConnection, AiHealth, AiProvider } from '@/api/types';
 import { ActionButton } from '@/components/ActionButton';
 import type { Draft } from '@/components/forms/useDraft';
@@ -12,7 +13,8 @@ import { t, tx } from '@/lib/i18n';
 import { Access } from './Access';
 import { ConnectionActions } from './ConnectionActions';
 import { ConnectionState } from './ConnectionState';
-import { isReady, nameOf } from './connections';
+import { idOf, isReady, nameOf } from './connections';
+import { LimitBars } from './LimitBars';
 import { ModelPicker } from './ModelPicker';
 import { MoreSettings } from './MoreSettings';
 import { Wire } from './Wire';
@@ -63,6 +65,9 @@ export function ConnectionPanel(props: PanelProps): ReactElement {
   const ready = isReady(connection, provider, draft);
   const name = nameOf(provider);
   const suggested = provider.first;
+  const budget = useAiBudgets().data?.connections.find(
+    (one) => one.id === idOf(connection),
+  );
   useEffect(() => {
     // Signing in reveals the models of the account, so the usual one can be filled in.
     if (ready && !model && suggested) onChange({ model: suggested });
@@ -84,6 +89,7 @@ export function ConnectionPanel(props: PanelProps): ReactElement {
         <ConnectionActions {...props} name={name} />
       </header>
       <div className="grid gap-5 p-4 sm:px-5">
+        {ready && budget && <LimitBars budget={budget} />}
         <Access {...props} onBusy={setBusy} />
         <div className="flex flex-wrap items-end gap-2 border-t pt-4">
           <div className="grid min-w-56 flex-1 gap-1.5 sm:max-w-md">

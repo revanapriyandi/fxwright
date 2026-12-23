@@ -13,8 +13,11 @@ import pytest
 from fxwright.brain.hypothesis import Notebook, examine, load
 from fxwright.brain.ideas import Proposal, suggest
 from fxwright.brain.strategies import STRATEGIES, get_strategy
+from fxwright.brokers.practice import PracticeBroker
 from fxwright.cli.main import main
+from fxwright.cli.research import _offered
 from fxwright.config import Config
+from fxwright.data.history import History
 from fxwright.domain import Bars, FatalError
 from tests.test_hypothesis import prices
 
@@ -80,7 +83,7 @@ class Thinker:
 
 
 def propose(ai: Thinker, folder: Path, notebook: Notebook) -> Path:
-    offered = ["EURUSD", "GBPUSD", "USDJPY"]
+    offered = {"H1": ["EURUSD", "GBPUSD", "USDJPY"], "H4": ["USDJPY"]}
     return suggest(ai, folder, offered, notebook, date(2022, 1, 1))  # type: ignore[arg-type]
 
 
@@ -108,6 +111,7 @@ def test_an_idea_is_a_file_before_it_is_a_result(
     [
         {"symbols": ["DOGE"]},
         {"timeframe": "H3"},
+        {"timeframe": "H4"},  # these markets are not offered there
         {"hour": 31},
         {"direction": 0},
         {"why": "It works"},
@@ -137,3 +141,11 @@ def test_without_a_file_the_ai_writes_one_and_it_is_tested_at_once(
     assert len(list((tmp_path / "data" / "ideas").glob("*.yaml"))) == 1
     assert main(["-c", str(config), "research", "--final"]) != 0
     assert "Name the file" in "".join(capsys.readouterr())
+
+
+def test_made_up_prices_exist_only_for_the_chosen_markets(
+    make_config: Callable[..., Config], tmp_path: Path
+) -> None:
+    config = make_config(broker={"type": "practice"}).model_copy(update={"data_dir": tmp_path})
+    broker, history = PracticeBroker(config), History(tmp_path / "h.db", "x")
+    assert _offered(config, broker, history) == {"H1": ["EURUSD"]}

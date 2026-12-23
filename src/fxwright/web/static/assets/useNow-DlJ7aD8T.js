@@ -1,1 +1,0 @@
-import{r as e}from"./rolldown-runtime-BLXQ4ufn.js";import{bo as t}from"./index-CcYVVY3M.js";var n=e(t(),1),r=()=>Math.floor(Date.now()/1e3);function i(){let[e,t]=n.useState(r);return n.useEffect(()=>{let e=setInterval(()=>t(r()),1e3);return()=>clearInterval(e)},[]),e}export{i as t};
